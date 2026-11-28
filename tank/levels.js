@@ -1,0 +1,142 @@
+/* ===================== 数据层：关卡 / 波次 / 技能 / 坦克 / 图鉴 ===================== */
+
+// —— 全局存档（localStorage 持久化）——
+const Save = {
+  key: 'kjh_star_expedition_v1',
+  data: { unlocked: 1, completed: 0, encountered: {}, best: { score: 0, waves: 0 } },
+  load() {
+    try {
+      const raw = localStorage.getItem(this.key);
+      if (raw) this.data = Object.assign(this.data, JSON.parse(raw));
+    } catch (e) {}
+    return this.data;
+  },
+  save() {
+    try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {}
+  },
+  markEncounter(id) { if (!this.data.encountered[id]) { this.data.encountered[id] = true; this.save(); return true; } return false; },
+  unlockUntil(n) { if (n > this.data.unlocked) { this.data.unlocked = n; this.save(); } },
+  completeLevel(n) { if (n > this.data.completed) { this.data.completed = n; this.save(); } },
+  setBest(score, waves) {
+    if (score > this.data.best.score) this.data.best.score = score;
+    if (waves > this.data.best.waves) this.data.best.waves = waves;
+    this.save();
+  }
+};
+
+// —— 敌人类型 ——
+const ENEMY_TYPES = {
+  grunt:     { name: '碎岩步兵坦',   hp: 1,  speed: 0.9, size: 1.0, color: '#7fd0ff', kind: 'base', desc: '最基础的敌人。1点生命，四向移动。' },
+  heavy:     { name: '重铠壁垒坦',   hp: 5,  speed: 0.55, size: 1.15, color: '#ff9a5a', kind: 'base', desc: '5点生命，移速缓慢，厚重装甲，四向移动。' },
+  sniper:    { name: '星轨狙击者',   hp: 1,  speed: 0.8, size: 1.0, color: '#ff5ad0', kind: 'base', desc: '会生成预瞄线锁定你，5秒后发射可穿透障碍的子弹（3点伤害），8向移动。' },
+  charger:   { name: '陨星冲锋者',   hp: 1,  speed: 2.0, size: 1.0, color: '#ff4d4d', kind: 'base', desc: '出场即锁定玩家冲撞，速度极快，撞击自爆造成3点伤害，不会开火。' },
+  shifter:   { name: '裂隙穿梭者',   hp: 3,  speed: 1.0, size: 1.05, color: '#b388ff', kind: 'base', desc: '每隔7秒获得一次穿墙能力，可无视障碍穿行一次。' },
+  bomber:    { name: '焚毁轰炸坦',   hp: 2,  speed: 0.5, size: 1.1, color: '#ffb347', kind: 'base', desc: '发射会闪烁的慢速燃烧弹，命中实体或障碍后爆炸，造成范围伤害。' },
+  overseer:  { name: '集群督军',     hp: 300, speed: 0.7, size: 1.6, color: '#ff8ecb', kind: 'boss', boss: true, desc: '前线精英小Boss。会召唤援军，近距离释放重力震荡脉冲。' },
+  phantom:   { name: '裂境泰坦-次元先锋', hp: 300, speed: 0.85, size: 1.5, color: '#8a7bff', kind: 'boss', boss: true, desc: '机动骚扰型小Boss。瞬移牵制，扇形穿甲弹幕齐射。' },
+  raider:    { name: '奔袭泰坦-四重冲锤', hp: 300, speed: 1.5, size: 1.8, color: '#ff7a3c', kind: 'boss', boss: true, desc: '机动冲撞型小Boss。移速极高，八向主炮齐射，绝招四重连环冲：连续四次高速冲撞碾碎沿途障碍并造成爆炸伤害。' },
+  titan:     { name: '裂隙泰坦-碎星重铠', hp: 800, speed: 0.6, size: 3.4, color: '#ff5a7a', kind: 'boss', boss: true, desc: '最终Boss。出场即清空全场障碍，拥有闪现、邪恶聚集、召唤墙体、红预警冲撞、定向连射与八向激光；血量低于400锁血30s进入终末裂隙爆破过渡，二阶段末日反扑更加狂暴。' }
+};
+
+// —— 敌人图鉴顺序 ——
+const ENEMY_ORDER = ['grunt','heavy','sniper','charger','shifter','bomber','overseer','phantom','raider','titan'];
+
+// —— 技能定义 ——
+const SKILLS = {
+  pierce: { name: '穿透弹', key: '1', icon: '➤', unlockAt: 1, cd: 8, desc: '发射10发可穿透任何障碍的子弹，轨迹残留特效，命中敌人造成3点伤害。' },
+  blast:  { name: '爆炸弹', key: '2', icon: '✸', unlockAt: 2, cd: 20, desc: '连续射出14发爆炸弹，命中敌人或障碍后爆炸，造成3点伤害。' },
+  homing: { name: '追踪弹', key: '3', icon: '◎', unlockAt: 3, cd: 11, desc: '连发20发可追踪敌人的炮弹，自动绕过障碍攻击最近敌人，每发1点伤害。' },
+  rapid:  { name: '速射风暴', key: '4', icon: '≡', unlockAt: 4, cd: 8, desc: '朝瞄准方向连续射出16发速射炮弹，弹幕密集，每发1点伤害。' },
+  dash:   { name: '冲刺肘击', key: 'J', icon: '⚡', unlockAt: 2, cd: 10, desc: '向前突进并全程无敌，撞击敌人造成3点伤害并击退，命中即停止并进入冷却。每1秒累计1次冲刺次数（最多4次），可连续冲刺，像脉冲释放一样叠加充能。' },
+  pulse:  { name: '脉冲释放', key: 'K', icon: '◉', unlockAt: 3, cd: 3, desc: '以玩家为圆心释放脉冲冲击波，对圆形区域内所有敌人造成伤害。每5秒累计1次释放次数（最多3次），开局无充能；可连续释放，第1/2/3次伤害为3/4/5点，范围随连续释放次数越来越大。连续第2次会摧毁陨石障碍，连续第3次范围大幅放大并摧毁钢铁墙，特效华丽。' },
+  nano:   { name: '纳米重构', key: '5', icon: '✚', unlockAt: 3, cd: 10, desc: '启动纳米修复程序，瞬间恢复全部血量。冷却10秒，可叠加储存2次充能。' },
+  shield: { name: '星盾', key: '6', icon: '✦', unlockAt: 3, cd: 20, desc: '展开星盾力场，8秒内完全无敌，无视一切伤害。冷却时间20秒。' }
+};
+const SKILL_ORDER = ['pierce', 'blast', 'homing', 'rapid'];
+const SKILL_BAR_ORDER = ['dash', 'pulse', ...SKILL_ORDER, 'nano', 'shield'];   // 冲刺肘击与脉冲释放同一栏目 + 4个数字技能 + 纳米重构 + 星盾
+
+// —— 坦克机型 ——
+const TANKS = {
+  mk1: { name: '星卫-MK1 主战坦', unlockAt: 0, hp: 5,  desc: '初始主战坦克，5点生命，均衡可靠。', color: '#39d0ff' },
+  mk2: { name: '星卫-MK2 重护坦', unlockAt: 3, hp: 12, desc: '通关第3关后升级，重装甲12点生命，外观更高级。', color: '#7ff0ff' }
+};
+
+// —— 关卡剧情 ——
+const STORIES = {
+  1: { chapter: 'CHAPTER 01', title: '小行星前哨：核心初卫',
+       text: '边境小型小行星基站监测到虚空劫掠者先遣侦察小队，敌军兵力薄弱，仅轻型突击单位。玩家驾驶主战坦克驻守基站，阻挡敌人摧毁中央星核，完成基础防御训练。'},
+  2: { chapter: 'CHAPTER 02', title: '轨道空间站：防线加固',
+       text: '前哨失守预警后，敌军派遣中型装甲部队分多路包抄轨道空间站。基地拥有多面防御通道，敌人会从左右上下多方向同步进攻星核，考验多线防守能力。'},
+  3: { chapter: 'CHAPTER 03', title: '月球锚点：星核死守',
+       text: '虚空主力军团抵达前线，大批量重型单位、自爆飞行器同步冲锋，为敌方总攻前置战。基地防御设施损耗加快，敌军进攻密度大幅提升，是守护星核系列最终考验。'},
+  4: { chapter: 'CHAPTER 04', title: '碎星残骸：孤甲求生',
+       text: '前线据点接连沦陷，玩家坦克与大部队失联，被困陨石碎星带。敌军精锐从四面八方围剿而来，唯有击破敌军前线指挥官——集群督军，方可杀出重围。'},
+  5: { chapter: 'CHAPTER 05', title: '虚空母舰：终焉对峙',
+       text: '碎星带求生后，玩家发现敌军总指挥部巨型母舰，母舰核心为异族终极战争兵器【裂隙泰坦——碎星重铠】。'},
+  6: { chapter: 'CHAPTER 06', title: '混沌深空：永夜鏖战',
+       text: '击败泰坦母舰仅摧毁敌方前线主力，深空裂隙持续涌出无尽虚空敌军，无最终终点。无星核保护目标，仅玩家坦克持续作战，波次难度与敌军强度持续递增。'}
+};
+
+// —— 敌对嘲讽台词 ——
+const TAUNTS = ['打不到气不气😅','菜就多练😂','就这就这😏','慢了点吧😎','再来再来🤣','瞄哪呢😝','手别抖呀😆','你行不行😜'];
+
+// —— 技能释放前小字播报用名称 ——
+const SKILL_DISPLAY = { summon: '邪恶聚集', doom: '末日反扑', pulse: '重力震荡脉冲', blink: '裂隙穿梭波', barrage: '穿甲弹幕齐射',
+  wall: '召唤墙体', charge: '红预警冲撞', volley: '定向连射', scatter: '八向激光', gblow: '巨型裂隙爆破', fblow: '终末裂隙爆破',
+  warp: '裂隙跃迁', chain: '四重连环冲', chainfinish: '四重冲锤·补射爆炸弹', fury: '裂隙狂冲' };
+
+// —— 逐关数据 ——
+const LEVELS = {
+  1: {
+    id: 1, name: '小行星前哨', goal: '保护星核存活', core: true, coreHp: 5, music: '12.mp3',
+    spawnPoints: 1, big: false,
+    waves: [
+      { list: ['grunt','grunt'], flag: false },
+      { list: ['grunt','grunt','grunt'], flag: true },   // 旗帜：大量敌军即将到达战场！
+      { list: ['heavy','heavy','heavy','grunt','grunt'], flag: true, announce: 'heavy' }  // 旗帜后重铠壁垒坦现身
+    ]
+  },
+  2: {
+    id: 2, name: '轨道空间站', goal: '保护星核存活', core: true, coreHp: 5, music: '12.mp3',
+    spawnPoints: 2, big: false,
+    waves: [
+      { list: ['grunt','grunt','heavy','heavy','heavy','bomber'], flag: false, announce: 'bomber' },
+      { list: ['shifter','shifter','grunt','grunt','grunt'], flag: false, announce: 'shifter' },
+      { list: ['shifter','shifter','shifter','shifter','grunt','grunt','heavy','heavy','heavy'], flag: true, announce: 'shifter' }  // 旗帜
+    ]
+  },
+  3: {
+    id: 3, name: '月球锚点', goal: '坚持所有波次', core: true, coreHp: 30, music: '34.mp3',
+    spawnPoints: 4, big: false, coreCenter: true,  // 星核居中，产生点位于东西南北四面
+    waves: [
+      { list: ['heavy','heavy','heavy','sniper','bomber','bomber','bomber'], flag: false, announce: 'sniper' },
+      { list: ['charger','charger','sniper','sniper'], flag: false, announce: 'charger' },
+      { list: ['sniper','sniper','sniper','sniper','heavy','heavy','heavy','heavy'], flag: false, starQuake: true },  // 星震脉冲事件
+      { list: ['phantom','shifter','shifter','shifter','shifter','bomber','bomber','bomber','bomber'], flag: true, announce: 'phantom' }  // 旗帜：次元先锋现身
+    ]
+  },
+  4: {
+    id: 4, name: '碎星残骸', goal: '击败集群督军', core: false, music: '34.mp3',
+    spawnPoints: 0, big: true, outside: true,
+    waves: [
+      { list: ['heavy','heavy','sniper','sniper','sniper','sniper','bomber','bomber','bomber','bomber','bomber','bomber','bomber'], flag: false, announce: 'sniper' },
+      { list: ['charger','charger','charger','charger','charger','charger','heavy','heavy','heavy','heavy','heavy'], flag: false, announce: 'charger' },
+      { list: ['overseer'], flag: true, announce: 'overseer' }  // 旗帜：集群督军现身，小Boss战期间高频星震
+    ],
+    quakeFreq: true
+  },
+  5: {
+    id: 5, name: '虚空母舰', goal: '击毁裂隙泰坦', core: false, music: '5advance.mp3',
+    spawnPoints: 0, big: true, outside: true, bossLevel: true,
+    waves: [
+      { list: ['overseer','heavy','heavy','heavy','heavy','heavy','heavy','heavy','shifter','shifter','shifter','shifter','shifter','shifter','shifter','shifter','shifter','bomber','bomber','bomber','bomber'], flag: true, announce: 'overseer' },  // 第一轮旗帜
+      { list: ['phantom','grunt','grunt','grunt','grunt','grunt','grunt','grunt','grunt','grunt','grunt','heavy','heavy','heavy','heavy','heavy','heavy','heavy','heavy','heavy','heavy','sniper','sniper','charger','charger','charger','charger','charger'], flag: true, announce: 'phantom' },  // 第二轮旗帜
+      { list: ['raider','sniper','sniper','sniper','sniper','sniper','sniper','sniper','sniper','sniper','sniper','heavy','heavy','heavy','heavy','heavy','heavy','charger','charger','charger','charger','charger','charger','charger','charger','charger','charger','bomber','bomber','bomber','bomber','bomber','bomber','bomber','bomber','bomber','bomber'], flag: true, quakeFreq: true, announce: 'raider' }  // 第三轮旗帜：四重冲锤，之后迎来最终Boss
+    ]
+  },
+  6: {
+    id: 6, name: '混沌深空', goal: '无尽模式·坚持越久越好', core: false, music: 'nonezone.mp3',
+    spawnPoints: 0, big: true, outside: true, endless: true,
+    waves: [] // 动态生成
+  }
+};
