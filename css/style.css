@@ -1406,31 +1406,7 @@ a, button{transition: color .22s var(--ease), border-color .22s var(--ease), bac
   font-size: 10px; letter-spacing: .24em;
 }
 .dot{width: 5px; height: 5px; box-shadow: none}
-.wordmark{margin-top: clamp(26px, 4vw, 52px); border: 0; align-items: flex-end}
-.wordmark::before{display: none}
-.wm-cell{
-  flex: 1; display: block; text-align: left;
-  padding: 0 clamp(6px, 1.4vw, 22px) clamp(8px, 1.2vw, 18px);
-  border-right: 0; border-left: 1px solid var(--line);
-}
-.wm-cell:first-child{padding-left: 0; border-left: 0}
-.wm-cell::after{display: none}
-.wm-zh{
-  display: block;
-  font-family: var(--serif); font-weight: 600;
-  font-size: clamp(96px, 22.4vw, 280px);
-  line-height: .92; letter-spacing: 0;
-  color: var(--text); text-shadow: none;
-  transition: color .3s var(--ease);
-}
-.wm-cell:hover .wm-zh{color: var(--orange)}
-.wm-idx{position: static; display: block; margin-bottom: clamp(6px, 1.1vw, 16px); font-size: 9.5px; letter-spacing: .2em}
-.wm-en{position: static; display: block; margin-top: clamp(12px, 1.6vw, 22px); font-size: 9px; letter-spacing: .32em; color: var(--text-3)}
-.wordmark-foot{
-  margin-top: clamp(12px, 1.6vw, 20px); padding-top: 14px;
-  border-top: 1px solid var(--line); border-bottom: 0; font-size: 9.5px; letter-spacing: .2em;
-}
-.wf-trait{font-size: 12px; letter-spacing: .04em}
+/* 首屏字标保持原版三列网格 + 无衬线粗体，不再在此覆盖 */
 .hero-lower{margin-top: clamp(34px, 4.6vw, 60px); grid-template-columns: 1.15fr .85fr; gap: clamp(32px, 5vw, 72px)}
 .hero-position{font-family: var(--mono); font-size: 10px; letter-spacing: .24em; color: var(--orange); margin-bottom: 16px}
 .hero-lead{font-size: clamp(24px, 2.5vw, 35px); font-weight: 800; letter-spacing: -.025em; line-height: 1.42}
@@ -1533,8 +1509,6 @@ a, button{transition: color .22s var(--ease), border-color .22s var(--ease), bac
 .exp-list{border-top: 1px solid var(--line)}
 .exp-item{grid-template-columns: 42px 1fr; gap: clamp(16px, 2.4vw, 30px); padding: clamp(26px, 3.4vw, 42px) 0; border-bottom: 1px solid var(--line)}
 .exp-logo{width: 42px; height: 42px; border: 1px solid var(--line); background: var(--card)}
-.exp-logo img{filter: grayscale(1) contrast(1.05); opacity: .8; transition: filter .3s var(--ease), opacity .3s var(--ease)}
-.exp-item:hover .exp-logo img{filter: none; opacity: 1; transform: none}
 .exp-logo--txt{font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--orange); background: none; border-color: var(--line)}
 .exp-logo--rst, .exp-logo--ican{font-size: 9px; letter-spacing: .02em; color: var(--text-2); background: none}
 .exp-head h3{font-size: clamp(18px, 2.1vw, 25px); letter-spacing: -.018em; line-height: 1.35}
@@ -1709,8 +1683,6 @@ html[data-theme="light"] .dawn-inner{
   .tool-grid{grid-template-columns: 1fr 1fr}
 }
 @media (max-width: 760px){
-  .wm-zh{font-size: clamp(84px, 27vw, 150px)}
-  .wordmark-foot{gap: 12px; font-size: 9px}
   .wf-en{display: none}
   .sec-title{letter-spacing: -.025em}
   .edu-grid{grid-template-columns: 1fr; gap: 0}
@@ -1728,8 +1700,6 @@ html[data-theme="light"] .dawn-inner{
   .cert-grid, .tool-grid{grid-template-columns: 1fr 1fr}
   .now-list b{font-size: 13px}
   .hero-actions .btn, .contact-actions .btn{flex: 1 1 auto; justify-content: center}
-  .wm-idx{font-size: 8.5px; letter-spacing: .12em}
-  .wm-en{font-size: 8px; letter-spacing: .2em}
 }
 
 /* ---------- 减少动效 ---------- */
