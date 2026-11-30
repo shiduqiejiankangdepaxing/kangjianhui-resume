@@ -362,12 +362,29 @@ const G = {
   show(id) {
     document.querySelectorAll('.screen').forEach(s => { s.classList.add('hidden'); s.classList.remove('enter'); });
     const el = document.getElementById('screen-' + id);
-    if (el) el.classList.remove('hidden');
+    if (el) {
+      el.classList.remove('hidden');
+      void el.offsetWidth;
+      el.classList.add('enter');
+      el.scrollTop = 0;
+    }
     const hud = document.getElementById('hud');
     if (id === 'hud') hud.classList.remove('hidden');
     else hud.classList.add('hidden');
   },
-  goMenu() { this.state = 'menu'; this.quickPlay = false; this.AudioMgrPlay('main'); this.show('menu'); },
+  updateMenuStats() {
+    const unlocked = clamp(Save.data.unlocked || 1, 1, 6);
+    const completed = clamp(Save.data.completed || 0, 0, 6);
+    const progress = document.getElementById('menu-progress');
+    const best = document.getElementById('menu-best');
+    if (progress) progress.innerHTML = String(unlocked).padStart(2, '0') + ' <small>/ 06</small>';
+    if (best) best.textContent = String(Save.data.best && Save.data.best.score || 0).padStart(4, '0');
+    const lp = document.getElementById('level-progress');
+    const lc = document.getElementById('level-cleared');
+    if (lp) lp.textContent = String(unlocked).padStart(2, '0') + ' / 06';
+    if (lc) lc.textContent = String(completed).padStart(2, '0');
+  },
+  goMenu() { this.state = 'menu'; this.quickPlay = false; this.paused = false; this.running = false; this.hidePauseOverlay(); this.AudioMgrPlay('main'); this.updateMenuStats(); this.show('menu'); },
   // 操作教程：首次进入时只显示"开始吧"，平时显示"返回主菜单"
   showHelp() {
     const start = document.getElementById('help-start');
@@ -2729,23 +2746,68 @@ const G = {
   },
 
   drawBackground(ctx) {
-    // 背景固定不随玩家移动；采用"包含(contain)"缩放完整显示原图，四周未填充区域用黑色补齐
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, this.W, this.H);
-    if (BG.ready && BG.img) {
-      const iw = BG.img.naturalWidth || BG.img.width || 1;
-      const ih = BG.img.naturalHeight || BG.img.height || 1;
-      const s = Math.min(this.W / iw, this.H / ih);   // contain：完整显示原图（比例不适配时留下黑边）
-      const dw = iw * s, dh = ih * s;
-      const dx = (this.W - dw) / 2, dy = (this.H - dh) / 2;
-      ctx.drawImage(BG.img, dx, dy, dw, dh);
-    } else {
-      const g = ctx.createRadialGradient(this.W/2, this.H/2, 0, this.W/2, this.H/2, this.W*0.7);
-      g.addColorStop(0, '#0a1630'); g.addColorStop(1, '#03050d');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, this.W, this.H);
-      // 星星
-      for (let i = 0; i < 80; i++) { ctx.fillStyle = 'rgba(200,230,255,.6)'; const x = (i*97)%this.W, y=(i*53+performance.now()*0.01*(i%3))%this.H; ctx.fillRect(x, y, 2, 2); }
+    // 程序化深空背景：不依赖带水印的旧截图，保证菜单和战斗画面干净。
+    const w = this.W, h = this.H;
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#02050b');
+    g.addColorStop(.55, '#041020');
+    g.addColorStop(1, '#02040a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+    // 冷色星云
+    const nebula = (x, y, r, color) => {
+      const ng = ctx.createRadialGradient(x, y, 0, x, y, r);
+      ng.addColorStop(0, color);
+      ng.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = ng; ctx.fillRect(0, 0, w, h);
+    };
+    nebula(w * .16, h * .12, Math.max(w, h) * .72, 'rgba(31,111,150,.20)');
+    nebula(w * .92, h * .78, Math.max(w, h) * .58, 'rgba(91,54,160,.13)');
+    nebula(w * .58, h * .58, Math.max(w, h) * .48, 'rgba(8,42,64,.28)');
+
+    // 战术网格
+    ctx.strokeStyle = 'rgba(109,190,216,.045)';
+    ctx.lineWidth = 1;
+    const grid = 84;
+    ctx.beginPath();
+    for (let x = (w % grid) / 2; x < w; x += grid) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = (h % grid) / 2; y < h; y += grid) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+
+    // 星尘 / 闪烁
+    const now = performance.now() * .001;
+    for (let i = 0; i < 150; i++) {
+      const x = (i * 137.71) % w;
+      const y = (i * 83.37) % h;
+      const tw = .35 + .35 * Math.sin(now * (.5 + i % 5) + i * 1.7);
+      const r = i % 11 === 0 ? 1.6 : (i % 5 === 0 ? 1.1 : .7);
+      ctx.fillStyle = 'rgba(184,229,255,' + tw + ')';
+      ctx.fillRect(x, y, r, r);
     }
+    // 缓慢飘移的微粒
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 97 + now * (4 + i % 4)) % (w + 20) - 10;
+      const y = (i * 191 + Math.sin(now * .2 + i) * 30) % h;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(115,241,255,.22)' : 'rgba(179,136,255,.14)';
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
+
+    // 远处行星的弧线，作为深空锚点
+    const px = w * .8, py = h * 1.42, pr = Math.min(w, h) * 1.08;
+    const pg = ctx.createRadialGradient(px - pr * .35, py - pr * .4, 0, px, py, pr);
+    pg.addColorStop(0, 'rgba(58,105,128,.16)');
+    pg.addColorStop(.7, 'rgba(8,20,31,.1)');
+    pg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(127,213,236,.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.stroke();
+
+    // 边缘压暗，保证 HUD 可读
+    const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .28, w / 2, h / 2, Math.max(w, h) * .72);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
   },
 
   // ---------- 主菜单粒子动效（星空微尘 + 偶尔流星） ----------
@@ -3813,7 +3875,7 @@ const G = {
       else if (k === '5') this.useSkill('nano');
       else if (k === '6') this.useSkill('shield');
       else if (k === 'p') this.togglePause();
-      else if (k === 'escape') { if (this.state === 'playing') this.goMenu(); }
+      else if (k === 'escape') { if (this.state === 'playing') this.togglePause(); }
       if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k.indexOf('arrow') === 0) ev.preventDefault();
     };
     const ku = (ev) => { this.keys[keyName(ev)] = false; };
@@ -3827,7 +3889,11 @@ const G = {
       this.input.mouseMovedAt = performance.now();
     });
     this.canvas.addEventListener('mousedown', () => { this.pointer.active = true; });
-    this.canvas.addEventListener('mouseup', () => { this.pointer.active = false; });
+    window.addEventListener('mouseup', () => { this.pointer.active = false; });
+    window.addEventListener('blur', () => { this.pointer.active = false; this.keys = {}; });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state === 'playing' && !this.paused) this.togglePause();
+    });
 
     // 设备自动检测：手机/平板用触控摇杆，电脑端用 WASD + 鼠标，二者彻底分隔
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -3867,6 +3933,7 @@ const G = {
       el.addEventListener('touchstart', (ev) => { ev.preventDefault(); const t = ev.changedTouches[0]; cb('start', t); }, { passive: false });
       el.addEventListener('touchmove', (ev) => { ev.preventDefault(); const t = ev.changedTouches[0]; cb('move', t); }, { passive: false });
       el.addEventListener('touchend', (ev) => { ev.preventDefault(); cb('end', null); }, { passive: false });
+      el.addEventListener('touchcancel', (ev) => { ev.preventDefault(); cb('end', null); }, { passive: false });
     };
     bind(joyMove, (phase, t) => {
       if (phase === 'start') { this.touch.move.active = true; this.touch.move.id = t.identifier; }
@@ -3964,13 +4031,19 @@ const G = {
   openLevelSelect() {
     const list = document.getElementById('level-list');
     list.innerHTML = '';
+    this.updateMenuStats();
     for (let id = 1; id <= 6; id++) {
       const lv = LEVELS[id];
       const unlocked = id <= Save.data.unlocked;
+      const cleared = Save.data.completed >= id;
       const div = document.createElement('div');
-      div.className = 'level-item' + (unlocked ? '' : ' locked');
-      const name = id === 6 ? '混沌深空·无尽' : lv.name;
-      div.innerHTML = '<div class="no">' + id + '</div><div class="info"><div class="nm">' + name + '</div><div class="goal">' + (unlocked ? lv.goal : '🔒 尚未解锁') + '</div></div>' + (unlocked ? '<div class="flag">▸</div>' : '');
+      div.className = 'level-item' + (unlocked ? '' : ' locked') + (cleared ? ' done' : '');
+      const name = id === 6 ? '混沌深空 · 无尽' : lv.name;
+      const status = cleared ? 'CLEARED' : unlocked ? 'AVAILABLE' : 'LOCKED';
+      div.innerHTML = '<div class="no">' + String(id).padStart(2, '0') + '</div>' +
+        '<div class="info"><div class="nm">' + name + '<span class="level-status">' + status + '</span></div>' +
+        '<div class="goal">' + (unlocked ? lv.goal : '档案未解锁 · 先完成前一段防线') + '</div></div>' +
+        (unlocked ? '<div class="flag">' + (cleared ? '✓' : '▸') + '</div>' : '');
       if (unlocked) div.addEventListener('click', () => this.startLevel(id));
       list.appendChild(div);
     }
@@ -4080,28 +4153,45 @@ const G = {
 
   setupKeyhint() {
     const el = document.getElementById('keyhint');
-    el.innerHTML = '移动 <b>WASD</b> · 瞄准开火 <b>鼠标</b>（移动即开火）<br>' +
-      '冲刺 <b>J</b> · 脉冲 <b>K</b> · 穿透弹 <b>1</b> · 爆炸弹 <b>2</b> · 追踪弹 <b>3</b> · 速射 <b>4</b> · 纳米重构 <b>5</b> · 星盾 <b>6</b> · 暂停 <b>P</b>';
+    el.innerHTML = '移动 <b>WASD</b> · 瞄准 / 开火 <b>MOUSE</b><br>' +
+      '冲刺 <b>J</b> · 脉冲 <b>K</b> · 穿透 <b>1</b> · 爆炸 <b>2</b> · 追踪 <b>3</b> · 速射 <b>4</b><br>' +
+      '纳米 <b>5</b> · 星盾 <b>6</b> · 暂停 <b>P</b>';
   },
 
   updateHUD() {
     if (this.state !== 'playing') return;
     const p = this.player;
-    // 星核
+    const meter = (cur, max, cls) => {
+      const r = clamp(cur / Math.max(1, max), 0, 1) * 100;
+      return '<div class="meter"><i style="width:' + r + '%;' + (cls || '') + '"></i></div>';
+    };
+
+    // 星核 / 装甲：两枚主要状态胶囊
     const coreEl = document.getElementById('hud-core');
-    if (this.core) { coreEl.style.display = ''; coreEl.innerHTML = '星核 <b>' + max(0, this.core.hp) + '</b>'; }
-    else coreEl.style.display = 'none';
-    // 玩家
+    if (this.core) {
+      coreEl.style.display = '';
+      coreEl.innerHTML = '<span>星核 / CORE</span><b>' + max(0, Math.ceil(this.core.hp)) + ' / ' + this.core.maxHp + '</b>' + meter(this.core.hp, this.core.maxHp);
+    } else coreEl.style.display = 'none';
     const tankName = p.tank === 'mk2' ? '星卫-MK2' : '星卫-MK1';
-    document.getElementById('hud-player').innerHTML = tankName + ' · 血量 <b>' + max(0, p.hp) + '/' + p.maxHp + '</b>';
-    // 计时
+    document.getElementById('hud-player').innerHTML = '<span>' + tankName + ' / ARMOR</span><b>' + max(0, Math.ceil(p.hp)) + ' / ' + p.maxHp + '</b>' + meter(p.hp, p.maxHp);
+
+    // 波次 / 计时
+    const waveEl = document.getElementById('hud-wave');
+    if (waveEl) {
+      if (this.level.endless) waveEl.textContent = 'WAVE ' + String(this.endless.wave || 1).padStart(2, '0') + ' / ENDLESS';
+      else waveEl.textContent = 'WAVE ' + String(Math.max(1, this.wave + 1)).padStart(2, '0') + ' / ' + String(this.level.waves.length).padStart(2, '0');
+    }
     const timerEl = document.getElementById('hud-timer');
-    if (this.timerMax > 0) { timerEl.style.display = ''; timerEl.innerHTML = '坚守 <b>' + Math.ceil(this.timer) + '</b>s'; }
-    else timerEl.style.display = 'none';
-    // Boss血条
+    if (this.timerMax > 0) { timerEl.classList.remove('hidden'); timerEl.innerHTML = '坚守 / HOLD <b>' + Math.ceil(this.timer) + 's</b>'; }
+    else timerEl.classList.add('hidden');
+
+    // Boss 大血条
     const bossEl = document.getElementById('hud-bosshp');
-    if (this.boss && this.boss.alive) { bossEl.style.display = ''; bossEl.innerHTML = '裂隙泰坦 <b>' + max(0,this.boss.hp) + '/' + this.boss.maxHp + '</b>'; }
-    else bossEl.style.display = 'none';
+    if (this.boss && this.boss.alive) {
+      bossEl.classList.remove('hidden');
+      bossEl.innerHTML = '<span>裂隙泰坦 / TITAN</span><b>' + max(0, Math.ceil(this.boss.hp)) + ' / ' + this.boss.maxHp + '</b>' + meter(this.boss.hp, this.boss.maxHp).replace('class="meter"', 'class="meter"');
+    } else bossEl.classList.add('hidden');
+
     // Buffs
     const buffEl = document.getElementById('hud-buffs');
     let buffHtml = '';

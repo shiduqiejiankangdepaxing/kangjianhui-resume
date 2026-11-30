@@ -2,439 +2,293 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>苍穹铁壁：星际远征</title>
-<style>
-:root{
-  --cyan:#00e5ff;
-  --cyan2:#4dd0ff;
-  --purple:#b388ff;
-  --bg:#04060f;
-  --panel:rgba(8,16,32,.82);
-  --line:rgba(0,229,255,.35);
-  --text:#d8ecff;
-  --dim:#6d8aa8;
-  --danger:#ff4d6d;
-  --gold:#ffd166;
-}
-*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
-html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;color:var(--text);user-select:none;-webkit-user-select:none;}
-#game{position:absolute;inset:0;display:block;touch-action:none;}
-
-/* ===== 覆盖层容器 ===== */
-#ui{position:absolute;inset:0;pointer-events:none;}
-#ui>*{pointer-events:auto;}
-.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:
-  radial-gradient(1200px 600px at 50% -10%, rgba(40,80,160,.25), transparent 60%),
-  linear-gradient(rgba(4,6,15,.55), rgba(4,6,15,.85));backdrop-filter:blur(3px);}
-.hidden{display:none !important;}
-
-/* ===== 标题 ===== */
-.title{font-size:min(9vw,68px);font-weight:900;letter-spacing:.12em;line-height:1.1;text-align:center;
-  background:linear-gradient(180deg,#eafcff,#59d8ff 55%,#2f7bff);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-  text-shadow:0 0 40px rgba(0,229,255,.35);}
-.subtitle{font-size:min(3.4vw,22px);letter-spacing:.5em;color:var(--dim);margin-top:12px;}
-
-/* ===== 按钮 ===== */
-.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;
-  min-width:min(70vw,340px);padding:16px 34px;margin:8px;
-  font-size:min(4.6vw,20px);font-weight:700;letter-spacing:.2em;color:var(--text);
-  background:linear-gradient(180deg,rgba(0,229,255,.10),rgba(0,229,255,.02));
-  border:1px solid var(--line);border-radius:8px;cursor:pointer;
-  clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);
-  transition:all .15s ease;}
-.btn:hover,.btn:active{background:linear-gradient(180deg,rgba(0,229,255,.28),rgba(0,229,255,.08));
-  box-shadow:0 0 22px rgba(0,229,255,.5),inset 0 0 12px rgba(0,229,255,.15);color:#fff;transform:translateY(-1px);}
-.btn.small{min-width:auto;padding:10px 22px;font-size:min(3.6vw,15px);margin:6px;}
-.btn.locked{color:#3a4a5c;border-color:rgba(120,140,160,.2);background:rgba(20,26,36,.6);cursor:not-allowed;}
-.btn.locked:hover{transform:none;box-shadow:none;}
-.btn.danger{border-color:rgba(255,77,109,.5);}
-.btn .key{display:inline-block;min-width:24px;padding:2px 7px;border:1px solid var(--cyan);border-radius:4px;color:var(--cyan2);font-size:.8em;}
-
-/* ===== 主菜单圆形按钮（操作教程 / 作者声明） ===== */
-.round-btn{position:absolute;bottom:20px;width:76px;height:76px;border-radius:50%;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  font-size:11px;letter-spacing:.08em;color:var(--text);cursor:pointer;z-index:2;
-  background:linear-gradient(180deg,rgba(0,229,255,.14),rgba(0,229,255,.03));
-  border:1px solid var(--line);box-shadow:0 0 14px rgba(0,229,255,.18);
-  transition:all .15s ease;}
-.round-btn .ico{font-size:26px;line-height:1;}
-.round-btn:hover,.round-btn:active{box-shadow:0 0 24px rgba(0,229,255,.55);transform:translateY(-2px);color:#fff;}
-#menu-help{left:20px;}
-#menu-credit{right:20px;}
-
-/* ===== 面板/卡片 ===== */
-.panel{width:min(92vw,860px);max-height:86vh;overflow-y:auto;background:var(--panel);
-  border:1px solid var(--line);border-radius:12px;padding:24px 26px;
-  clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);}
-.panel h2{font-size:min(5vw,26px);letter-spacing:.25em;color:var(--cyan);margin-bottom:14px;text-align:center;text-shadow:0 0 18px rgba(0,229,255,.5);}
-.panel p{line-height:1.9;color:var(--text);font-size:min(3.6vw,15px);}
-.scroll-y{scrollbar-width:thin;scrollbar-color:rgba(0,229,255,.4) transparent;}
-.scroll-y::-webkit-scrollbar{width:6px;}
-.scroll-y::-webkit-scrollbar-thumb{background:rgba(0,229,255,.4);border-radius:3px;}
-
-.grid{display:grid;gap:12px;width:100%;}
-.grid.cols2{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));}
-.grid.cols3{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));}
-.card{background:rgba(0,20,40,.5);border:1px solid rgba(0,229,255,.22);border-radius:10px;padding:14px;}
-.card h3{color:var(--gold);font-size:min(4vw,17px);letter-spacing:.08em;margin-bottom:6px;}
-.card .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid var(--cyan);color:var(--cyan2);margin:2px;}
-.card.locked .face{filter:grayscale(1);opacity:.4;}
-.card.locked h3{color:#51606e;}
-.card .lore{font-size:13px;color:var(--dim);line-height:1.6;margin-top:6px;}
-
-/* ===== 等级选择 ===== */
-.level-item{display:flex;align-items:center;gap:12px;padding:14px 18px;border:1px solid var(--line);border-radius:8px;
-  cursor:pointer;background:linear-gradient(180deg,rgba(0,40,70,.5),rgba(0,15,30,.4));transition:.15s;}
-.level-item:hover{border-color:var(--cyan);box-shadow:0 0 16px rgba(0,229,255,.4);}
-.level-item.locked{opacity:.45;cursor:not-allowed;filter:grayscale(.8);}
-.level-item .no{font-size:min(6vw,30px);font-weight:900;color:var(--cyan);width:54px;text-align:center;}
-.level-item .info{flex:1;}
-.level-item .info .nm{font-size:min(3.8vw,16px);font-weight:700;letter-spacing:.06em;}
-.level-item .info .goal{font-size:12px;color:var(--dim);margin-top:3px;}
-.level-item .flag{color:var(--gold);font-size:14px;}
-
-/* ===== 剧情 ===== */
-.story-box{max-width:760px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:26px 30px;}
-.story-box .chapter{color:var(--cyan);letter-spacing:.3em;font-size:14px;margin-bottom:6px;}
-.story-box h1{font-size:min(6vw,30px);letter-spacing:.1em;margin-bottom:16px;color:#fff;}
-.story-box p{line-height:2;font-size:min(4vw,16px);}
-.story-tip{margin-top:18px;padding:13px 18px;border:1px solid #ffb347;border-radius:10px;background:rgba(255,179,71,.12);color:#ffd27a;font-size:min(4vw,15px);line-height:1.9;}
-
-/* ===== 游戏内HUD ===== */
-#hud{position:absolute;inset:0;pointer-events:none;}
-#hud .topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px 14px;gap:10px;}
-.hud-chip{background:rgba(6,14,26,.72);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px;letter-spacing:.06em;}
-.hud-chip b{color:var(--cyan);}
-#hud-pause{pointer-events:auto;min-width:0;padding:8px 14px;font-size:14px;margin:0;}
-#progress-wrap{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:min(78vw,640px);text-align:center;}
-#progress-bar{height:18px;background:linear-gradient(180deg,rgba(16,30,52,.95),rgba(6,12,24,.95));border:1px solid rgba(0,229,255,.55);border-radius:10px;overflow:hidden;position:relative;box-shadow:0 0 18px rgba(0,229,255,.35),inset 0 0 12px rgba(0,0,0,.6);}
-#progress-bar::before{content:'';position:absolute;inset:0;border-radius:10px;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%);background-size:250% 100%;animation:progShine 3s linear infinite;}
-@keyframes progShine{0%{background-position:200% 0;}100%{background-position:-100% 0;}}
-#progress-fill{position:relative;height:100%;width:0%;background:linear-gradient(90deg,#1d5bff,#00c8ff 55%,#7ff0ff);box-shadow:0 0 16px rgba(0,229,255,.95),inset 0 0 8px rgba(255,255,255,.22);transition:width .3s ease;overflow:hidden;}
-#progress-fill::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.28) 0 10px,transparent 10px 24px);background-size:200% 100%;animation:progStripe 1.1s linear infinite;mix-blend-mode:overlay;}
-@keyframes progStripe{from{background-position:0 0;}to{background-position:68px 0;}}
-#progress-fill::before{content:'';position:absolute;right:-3px;top:-2px;bottom:-2px;width:12px;border-radius:50%;background:#fff;box-shadow:0 0 16px 5px rgba(127,240,255,.95);animation:progEdge .7s ease-in-out infinite alternate;}
-@keyframes progEdge{from{opacity:.65;}to{opacity:1;}}
-#progress-pct{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:12px;font-weight:800;color:#fff;text-shadow:0 0 6px #000,0 0 12px rgba(0,229,255,.8);z-index:2;pointer-events:none;letter-spacing:.06em;}
-.flag-node{position:absolute;top:-7px;width:8px;height:28px;background:linear-gradient(180deg,#ffe08a,#ffb347);border:1px solid rgba(255,255,255,.5);border-radius:4px;box-shadow:0 0 10px rgba(255,209,102,.95);transform:translateX(-50%);animation:flagPulse 1.5s ease-in-out infinite;}
-.flag-node.reached{background:linear-gradient(180deg,#a5f3c0,#5fe08a);border-color:rgba(255,255,255,.4);box-shadow:0 0 12px rgba(127,232,160,.95);animation:none;}
-@keyframes flagPulse{0%,100%{transform:translateX(-50%) scaleY(1);}50%{transform:translateX(-50%) scaleY(1.28);}}
-
-/* ===== 播报 ===== */
-#banner{position:absolute;top:18%;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;width:max-content;max-width:92vw;display:flex;flex-direction:column;align-items:center;gap:10px;}
-#banner-bottom{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;width:max-content;max-width:92vw;display:flex;flex-direction:column;align-items:center;gap:10px;}
-.banner-line.fissure{font-size:min(5.2vw,28px);font-weight:800;letter-spacing:.12em;color:#c4a0ff;text-shadow:0 0 16px rgba(160,90,255,.9),0 0 40px rgba(120,40,220,.6);animation:bannerIn .3s ease;}
-.banner-line{font-size:min(5vw,26px);font-weight:900;letter-spacing:.12em;color:#fff;text-shadow:0 0 16px rgba(0,229,255,.9),0 0 40px rgba(0,229,255,.5);animation:bannerIn .3s ease;}
-.banner-line.big{font-size:min(8vw,48px);color:var(--danger);text-shadow:0 0 20px rgba(255,77,109,.9),0 0 50px rgba(180,20,60,.6);}
-.banner-line.small{font-size:min(3.6vw,16px);font-weight:600;letter-spacing:.06em;color:var(--cyan2);}
-.banner-line.danger{color:#8b0000;text-shadow:0 0 18px rgba(255,60,60,.85),0 0 42px rgba(150,0,0,.7);}
-/* 最终Boss超级播报：超大号深红压迫感文字 */
-.banner-line.mega{font-size:min(12vw,80px);font-weight:900;letter-spacing:.14em;color:#ff2038;
-  text-shadow:0 0 10px #fff,0 0 30px #ff2b4a,0 0 70px #ff2038,0 0 130px rgba(255,30,60,.95);
-  animation:titanMega .9s cubic-bezier(.2,1.8,.4,1) both,titanPulse 1.1s ease-in-out .9s infinite;}
-@keyframes titanMega{0%{opacity:0;transform:translateY(0) scale(.15);filter:blur(10px);}
-  55%{opacity:1;transform:translateY(0) scale(1.4);filter:blur(0);}
-  100%{opacity:1;transform:translateY(0) scale(1);}}
-@keyframes titanPulse{0%,100%{text-shadow:0 0 10px #fff,0 0 30px #ff2b4a,0 0 70px #ff2038;}
-  50%{text-shadow:0 0 16px #fff,0 0 60px #ff2b4a,0 0 140px #ff2038;}}
-/* 最终Boss技能播报（暗红文字，适当缩小，压迫感适中） */
-.banner-line.skill-mega{font-size:min(5.5vw,36px);font-weight:900;letter-spacing:.1em;color:#8b0000;
-  text-shadow:0 0 10px rgba(255,80,80,.9),0 0 30px rgba(170,0,10,.85),0 0 60px rgba(120,0,10,.7);
-  animation:skillMega .35s ease-out;}
-@keyframes skillMega{0%{opacity:0;transform:scale(.5);}70%{transform:scale(1.15);}100%{opacity:1;transform:scale(1);}}
-/* 最终Boss登场全屏红色暗角（仅由BOSS播报JS触发，避免页面加载/主菜单时自动闪红） */
-#titan-vignette{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:38;background:
-  radial-gradient(ellipse at center, transparent 38%, rgba(160,0,20,.5) 82%, rgba(120,0,15,.7) 100%);}
-@keyframes titanVig{0%{opacity:0;}18%{opacity:1;}100%{opacity:0;}}
-@keyframes bannerIn{from{opacity:0;transform:translateY(10px) scale(.92);}to{opacity:1;transform:translateY(0) scale(1);}}
-
-/* ===== 技能栏 ===== */
-#skillbar{position:absolute;bottom:14px;right:10px;display:flex;flex-direction:column;gap:6px;}
-.skill-cell{width:52px;height:52px;border:1px solid var(--line);border-radius:8px;background:rgba(6,14,26,.78);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;}
-.skill-cell .k{font-size:10px;color:var(--dim);position:absolute;top:3px;left:5px;}
-.skill-cell .nm{font-size:11px;color:#fff;letter-spacing:.04em;margin-top:8px;}
-.skill-cell .cd{position:absolute;bottom:0;left:0;right:0;height:0%;background:rgba(0,0,0,.7);}
-.skill-cell.ready{border-color:var(--cyan);box-shadow:0 0 12px rgba(0,229,255,.5);}
-.skill-cell.locked{filter:grayscale(1);opacity:.5;}
-.skill-cell .ico{font-size:20px;line-height:1;}
-.skill-cell .cdt{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:12px;font-weight:700;color:var(--gold);z-index:2;text-shadow:0 0 6px rgba(0,0,0,.95);pointer-events:none;letter-spacing:.04em;}
-
-/* ===== 顶部键位提示（桌面端） ===== */
-#keyhint{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--dim);letter-spacing:.05em;line-height:1.7;
-  background:rgba(6,14,26,.6);padding:8px 12px;border-radius:8px;border:1px solid rgba(0,229,255,.15);}
-#keyhint b{color:var(--cyan2);}
-
-/* ===== 触控摇杆 ===== */
-#touch-ui{position:absolute;inset:0;pointer-events:none;display:none;}
-#touch-ui.on{display:block;}
-.joy{position:absolute;width:128px;height:128px;border-radius:50%;pointer-events:auto;
-  background:radial-gradient(circle at center, rgba(0,229,255,.06), rgba(0,229,255,.02));}
-.joy .base{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(0,229,255,.4);
-  box-shadow:0 0 20px rgba(0,229,255,.25), inset 0 0 20px rgba(0,229,255,.08);}
-.joy .knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;transform:translate(-50%,-50%);
-  background:radial-gradient(circle at 35% 35%, #eafcff, #2f9bff);box-shadow:0 0 16px rgba(0,229,255,.7);}
-#joy-move{left:26px;bottom:34px;}
-#joy-shoot{right:26px;bottom:34px;}
-/* 触控技能栏：2行×4列网格，位于底部摇杆上方，互不重叠 */
-#t-skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:180px;display:grid;grid-template-columns:repeat(4,46px);grid-template-rows:repeat(2,46px);gap:8px;pointer-events:none;}
-#t-skillbar .sk{width:46px;height:46px;border-radius:10px;border:1px solid var(--line);background:rgba(6,18,34,.82);color:#fff;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;position:relative;overflow:hidden;pointer-events:auto;}
-#t-skillbar .sk .cd{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.7);}
-#t-skillbar .sk .cdt{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:11px;font-weight:700;color:var(--gold);z-index:2;text-shadow:0 0 6px rgba(0,0,0,.95);pointer-events:none;letter-spacing:.04em;}
-#t-skillbar .sk.locked{filter:grayscale(1);opacity:.5;}
-/* 窄屏手机：技能格略缩小，避免与角落摇杆冲突 */
-@media (max-width:400px){
-  #t-skillbar{grid-template-columns:repeat(4,40px);grid-template-rows:repeat(2,40px);gap:6px;bottom:172px;}
-  #t-skillbar .sk{width:40px;height:40px;font-size:9px;}
-}
-@media (max-width:340px){
-  #t-skillbar{grid-template-columns:repeat(4,36px);grid-template-rows:repeat(2,36px);gap:5px;bottom:168px;}
-  #t-skillbar .sk{width:36px;height:36px;font-size:8px;}
-}
-
-/* 底部操作说明文字 */
-.foot{margin-top:18px;font-size:12px;color:var(--dim);text-align:center;letter-spacing:.05em;}
-
-/* ===== 界面入场动画 ===== */
-.screen.enter{animation:screenIn .55s ease both;}
-@keyframes screenIn{from{opacity:0;transform:scale(1.05);filter:blur(6px);}to{opacity:1;transform:scale(1);filter:blur(0);}}
-
-/* ===== 加载/跃迁动画 ===== */
-#load-ring{width:66px;height:66px;margin:28px auto 20px;border-radius:50%;
-  background:conic-gradient(from 0deg,#00e5ff,#b388ff,#00e5ff);
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));
-          mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 7px));
-  animation:spin 0.9s linear infinite;
-  box-shadow:0 0 22px rgba(0,229,255,.55);}
-@keyframes spin{to{transform:rotate(360deg);}}
-#screen-loading .subtitle{animation:loadPulse 1.6s ease-in-out infinite;}
-@keyframes loadPulse{0%,100%{opacity:.55;}50%{opacity:1;text-shadow:0 0 16px rgba(0,229,255,.7);}}
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#04070c">
+<title>苍穹铁壁：星际远征 · TANK FORTRESS</title>
+<link rel="stylesheet" href="ui.css?v=70">
 </head>
 <body>
-<canvas id="game"></canvas>
+<canvas id="game" aria-label="苍穹铁壁游戏画面"></canvas>
 <div id="ui">
 
-  <!-- 加载中 -->
-  <div id="screen-loading" class="screen">
-    <div class="title" style="font-size:34px;">苍穹铁壁：星际远征</div>
-    <div id="load-ring"></div>
-    <div class="subtitle" id="load-sub">LOADING · 正在建立跃迁链路</div>
-    <div id="loadstatus" class="foot" style="color:var(--cyan2);font-size:14px;">0%</div>
-  </div>
-
-  <!-- 作者声明（首次进入强制展示，点击知道了进入主菜单） -->
-  <div id="screen-author" class="screen hidden">
-    <div class="panel">
-      <h2>作者声明</h2>
-      <p style="text-align:center;font-size:min(4.4vw,18px);line-height:2.2;">
-        本游戏所有<b style="color:var(--gold);">音乐均为外部素材</b>，非作者原创。<br>
-        其他部分（代码、玩法、美术与世界观设计）为作者原创！<br><br>
-        <span style="color:var(--dim);">苍穹铁壁：星际远征 · TANK FORTRESS : STAR EXPEDITION</span>
-      </p>
-      <div style="text-align:center;margin-top:18px;"><button class="btn" id="author-ok">知道了</button></div>
+  <!-- ============ 加载 ============ -->
+  <section id="screen-loading" class="screen screen--loading" aria-label="加载中">
+    <div class="load-shell">
+      <div class="eyebrow"><span>ORBITAL DEFENSE SYSTEM</span><em>TF-3247</em></div>
+      <div class="load-mark">苍穹<span>铁壁</span></div>
+      <div class="load-sub">STAR EXPEDITION / TACTICAL LINK</div>
+      <div class="load-ring"></div>
+      <div class="load-bar"><i></i></div>
+      <div id="loadstatus" class="load-status">000%</div>
+      <div id="load-sub" class="load-sub" style="margin-top:8px">正在建立跃迁链路</div>
     </div>
-  </div>
+  </section>
 
-  <!-- 游戏世界观概述（首次进入：作者声明 -> 世界观 -> 操作教程） -->
-  <div id="screen-lore" class="screen hidden">
-    <div class="panel scroll-y">
-      <h2>世界观 · 序章</h2>
-      <p style="text-align:left;font-size:min(4.2vw,16px);line-height:2.1;">
-        公元 3247 年，人类星际联邦的边境哨站「苍穹铁壁」遭遇了来自深空的<strong style="color:var(--gold);">裂隙势力</strong>入侵——它们是依托陨石与钢铁残骸重塑自身躯体的机械军团，正试图攻占哨站并夺取联邦的命脉能源<strong style="color:var(--cyan);">「星核」</strong>。<br><br>
-        身为联邦王牌驾驶员，你将驾驶历代改良的<strong style="color:var(--cyan2);">铁壁坦克</strong>，从荒芜的小行星前哨一路推进至被裂隙吞噬的战场深处。星核一旦失守，整条人类远征航线都将陷入黑暗。<br><br>
-        记住：陨石可以击碎，钢铁之墙唯有重炮与<strong style="color:var(--danger);">星震脉冲</strong>方能摧毁。每一关的胜利，都将为你解锁更强大的技能与战车，直到直面盘踞于裂隙核心的<strong style="color:var(--gold);">泰坦</strong>。
-      </p>
-      <div style="text-align:center;margin-top:18px;"><button class="btn" id="lore-ok">好的</button></div>
+  <!-- ============ 作者声明 ============ -->
+  <section id="screen-author" class="screen hidden" aria-label="作者声明">
+    <div class="sheet sheet--narrow">
+      <div class="eyebrow"><span>ARCHIVE NOTE</span><em>01 / 03</em></div>
+      <h2 class="sheet-title" style="margin-top:14px">作者声明</h2>
+      <p style="margin-top:18px;font-size:14px;line-height:2.1">本游戏所有 <strong style="color:var(--amber)">音乐均为外部素材</strong>，非作者原创。<br>其他部分（代码、玩法、美术与世界观设计）为作者原创。</p>
+      <p class="mono" style="margin-top:20px;font-size:8px;letter-spacing:.12em;color:var(--muted)">苍穹铁壁：星际远征 / TANK FORTRESS : STAR EXPEDITION</p>
+      <div style="margin-top:26px"><button class="btn btn--primary" id="author-ok"><span><span class="btn-kicker">ACKNOWLEDGE</span><span class="btn-label">知道了</span></span><span class="btn-arrow">→</span></button></div>
     </div>
-  </div>
+  </section>
 
-  <!-- 主菜单 -->
-  <div id="screen-menu" class="screen hidden">
-    <div class="title">苍穹铁壁</div>
-    <div class="subtitle" style="margin-bottom:30px;">星际远征 · STAR EXPEDITION</div>
-    <button class="btn" data-nav="levelselect">▶ 开始游戏</button>
-    <button class="btn" data-quick="5">⚡ 快速体验BOSS关卡</button>
-    <button class="btn" data-quick="6">∞ 快速体验无尽关卡</button>
-    <button class="btn" data-nav="skills">技能图鉴</button>
-    <button class="btn" data-nav="enemies">敌人图鉴</button>
-    <div class="foot">公元 3247 年 · 人类星际联邦</div>
-    <button class="round-btn" id="menu-help"><span class="ico">📖</span><span>操作教程</span></button>
-    <button class="round-btn" id="menu-credit"><span class="ico">✒️</span><span>作者声明</span></button>
-  </div>
-
-  <!-- 关卡选择 -->
-  <div id="screen-levelselect" class="screen hidden">
-    <h2 class="title" style="font-size:min(6vw,40px);">选择关卡</h2>
-    <div id="level-list" class="grid" style="width:min(92vw,680px);margin-top:20px;"></div>
-    <button class="btn small" data-nav="menu" style="margin-top:16px;">返回主菜单</button>
-  </div>
-
-  <!-- 技能图鉴 -->
-  <div id="screen-skills" class="screen hidden">
-    <div class="panel scroll-y">
-      <h2>技能图鉴</h2>
-      <div id="skill-cards" class="grid cols2"></div>
-      <h2 style="margin-top:22px;">坦克机型</h2>
-      <div id="tank-cards" class="grid cols2"></div>
-      <button class="btn small" data-nav="menu" style="margin-top:14px;">返回主菜单</button>
-    </div>
-  </div>
-
-  <!-- 敌人图鉴 -->
-  <div id="screen-enemies" class="screen hidden">
-    <div class="panel scroll-y">
-      <h2>敌人图鉴</h2>
-      <div class="foot" style="margin-bottom:10px;">只有遭遇过的敌人才会被记录</div>
-      <div id="enemy-cards" class="grid cols2"></div>
-      <button class="btn small" data-nav="menu" style="margin-top:14px;">返回主菜单</button>
-    </div>
-  </div>
-
-  <!-- 操作教程 -->
-  <div id="screen-help" class="screen hidden">
-    <div class="panel scroll-y">
-      <h2>操作教程</h2>
-      <div class="grid cols2">
-        <div class="card"><h3>🖥 电脑端</h3><p style="font-size:14px;line-height:2;">
-          <b>W A S D</b> — 移动坦克<br>
-          <b>鼠标移动</b> — 转向瞄准（移动即持续开火，静止停火）<br>
-          <b>J</b> — 冲刺肘击<br>
-          <b>K</b> — 脉冲释放（每5秒充能1次，最多3次，可连续释放）<br>
-          <b>1 / 2 / 3 / 4</b> — 释放对应技能</p></div>
-        <div class="card"><h3>📱 手机端</h3><p style="font-size:14px;line-height:2;">
-          <b>左侧摇杆</b> — 控制移动方向<br>
-          <b>右侧摇杆</b> — 射击方向（拖动即持续开火）<br>
-          <b>冲刺按钮</b> — 冲刺肘击<br>
-          <b>技能按钮</b> — 释放对应技能</p></div>
+  <!-- ============ 世界观 ============ -->
+  <section id="screen-lore" class="screen hidden" aria-label="世界观序章">
+    <div class="sheet" style="width:min(100%,820px)">
+      <div class="eyebrow"><span>BRIEFING / PROLOGUE</span><em>02 / 03</em></div>
+      <h2 class="sheet-title" style="margin-top:14px">世界观 · 序章</h2>
+      <div class="lore-copy" style="margin-top:18px">
+        <p>公元 3247 年，人类星际联邦的边境哨站「苍穹铁壁」遭遇了来自深空的<strong>裂隙势力</strong>入侵——它们是依托陨石与钢铁残骸重塑自身躯体的机械军团，正试图攻占哨站并夺取联邦的命脉能源<strong>「星核」</strong>。</p>
+        <p>身为联邦王牌驾驶员，你将驾驶历代改良的<strong>铁壁坦克</strong>，从荒芜的小行星前哨一路推进至被裂隙吞噬的战场深处。星核一旦失守，整条人类远征航线都将陷入黑暗。</p>
+        <p>记住：陨石可以击碎，钢铁之墙唯有重炮与<strong>星震脉冲</strong>方能摧毁。每一关的胜利，都将为你解锁更强大的技能与战车，直到直面盘踞于裂隙核心的<strong class="gold">泰坦</strong>。</p>
       </div>
-      <p style="margin-top:12px;font-size:13px;color:var(--dim);">▶ 保护中央「星核」不被摧毁即可取得胜利。陨石墙可被子弹击碎；钢铁墙需爆炸/星震脉冲才能摧毁；中央发光的「KJH」为精缩原创标识（不阻挡行进）。</p>
-      <button class="btn" id="help-start" style="margin-top:14px;">开始吧</button>
-      <button class="btn small" data-nav="menu" id="help-back" style="margin-top:14px;">返回主菜单</button>
+      <div style="margin-top:24px"><button class="btn btn--primary" id="lore-ok"><span><span class="btn-kicker">CONTINUE</span><span class="btn-label">好的</span></span><span class="btn-arrow">→</span></button></div>
     </div>
-  </div>
+  </section>
 
-  <!-- 作者声明 -->
-  <div id="screen-credit" class="screen hidden">
-    <div class="panel">
-      <h2>作者声明</h2>
-      <p style="text-align:center;font-size:min(4.4vw,18px);line-height:2.2;">
-        本游戏所有<b style="color:var(--gold);">音乐均为外部素材</b>，非作者原创。<br>
-        其他部分（代码、玩法、美术与世界观设计）为作者原创！<br><br>
-        <span style="color:var(--dim);">苍穹铁壁：星际远征 · TANK FORTRESS : STAR EXPEDITION</span>
-      </p>
-      <button class="btn small" data-nav="menu" style="margin-top:18px;">返回主菜单</button>
+  <!-- ============ 主菜单 ============ -->
+  <section id="screen-menu" class="screen screen--menu hidden" aria-label="主菜单">
+    <div class="menu-shell">
+      <header class="menu-top">
+        <div class="brand-lockup">
+          <div class="brand-mark">TF</div>
+          <div class="brand-copy"><strong>苍穹铁壁</strong><span>TANK FORTRESS / ORBITAL DEFENSE</span></div>
+        </div>
+        <div class="menu-top-meta"><span class="system-dot"></span><span>SYSTEM ONLINE</span><span>//</span><span>VOL. 01 · 3247</span></div>
+      </header>
+
+      <main class="menu-main">
+        <section class="hero-copy">
+          <div class="eyebrow"><span>A VISUAL WAR ARCHIVE</span><em>ORBITAL FRONT / 3247</em></div>
+          <h1 class="hero-title"><span>苍穹</span><span>铁壁</span></h1>
+          <div class="hero-en">STAR EXPEDITION <span>//</span> DEFEND THE CORE</div>
+          <p class="hero-desc">人类联邦边境哨站遭遇裂隙军团入侵。驾驶铁壁坦克穿过六段战场，守住星核，直到直面裂隙深处的那台战争兵器。</p>
+          <div class="hero-actions">
+            <button class="btn btn--primary" data-nav="levelselect"><span><span class="btn-kicker">CAMPAIGN / 01—06</span><span class="btn-label">开始游戏</span></span><span class="btn-arrow">→</span></button>
+            <button class="btn btn--quiet" data-quick="5"><span><span class="btn-kicker">QUICK DEPLOY</span><span class="btn-label">直达 BOSS 关卡</span></span><span class="btn-arrow">↗</span></button>
+            <button class="btn btn--quiet" data-quick="6"><span><span class="btn-kicker">ENDLESS WARFARE</span><span class="btn-label">永夜无尽模式</span></span><span class="btn-arrow">∞</span></button>
+          </div>
+        </section>
+
+        <aside class="command-panel" aria-label="指挥面板">
+          <div class="command-label"><span>MISSION CONTROL</span><span>TF / 01</span></div>
+          <div class="command-stats">
+            <div class="command-stat"><span>CAMPAIGN</span><strong id="menu-progress">01 <small>/ 06</small></strong></div>
+            <div class="command-stat"><span>BEST SCORE</span><strong id="menu-best">0000</strong></div>
+          </div>
+          <div class="command-links">
+            <button class="command-link" data-nav="skills">技能图鉴 <em>SKILLS ↗</em></button>
+            <button class="command-link" data-nav="enemies">敌人图鉴 <em>ENEMIES ↗</em></button>
+            <button class="command-link" id="menu-help">操作教程 <em>MANUAL ↗</em></button>
+            <button class="command-link" id="menu-credit">作者声明 <em>CREDITS ↗</em></button>
+          </div>
+          <div class="command-note">EVERY RUN IS A NEW FRONT.<br>守住中央星核，活到下一段深空。</div>
+        </aside>
+      </main>
+
+      <footer class="menu-foot">
+        <div class="menu-utils">
+          <button class="utility-btn" data-nav="help"><span class="u-ico">▣</span> 操作手册</button>
+          <button class="utility-btn" data-nav="credit"><span class="u-ico">▤</span> 作者声明</button>
+        </div>
+        <div class="menu-controls">
+          <span><span class="keycap">WASD</span> 移动</span>
+          <span><span class="keycap">MOUSE</span> 瞄准 / 开火</span>
+          <span><span class="keycap">J</span> 冲刺</span>
+          <span><span class="keycap">K</span> 脉冲</span>
+          <span><span class="keycap">P</span> 暂停</span>
+        </div>
+      </footer>
     </div>
-  </div>
+  </section>
 
-  <!-- 剧情 -->
-  <div id="screen-story" class="screen hidden">
+  <!-- ============ 关卡选择 ============ -->
+  <section id="screen-levelselect" class="screen screen--panel hidden" aria-label="选择关卡">
+    <div class="sheet sheet--wide">
+      <div class="sheet-head">
+        <div><div class="sheet-kicker">CAMPAIGN MAP / 01—06</div><h2 class="sheet-title">选择关卡</h2><p class="sheet-sub">每一段深空都有不同的防线。星核会记住你的每一次失守，也会记住你重新上路。</p></div>
+        <button class="icon-btn" data-nav="menu" aria-label="返回主菜单">←</button>
+      </div>
+      <div class="level-summary"><span>ARCHIVE <b id="level-progress">01 / 06</b></span><span>CLEARED <b id="level-cleared">00</b></span><span>STATUS <b>READY</b></span></div>
+      <div id="level-list" class="level-grid"></div>
+      <div class="level-actions"><button class="btn btn--quiet btn--small" data-nav="menu"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button></div>
+    </div>
+  </section>
+
+  <!-- ============ 技能图鉴 ============ -->
+  <section id="screen-skills" class="screen screen--panel hidden" aria-label="技能图鉴">
+    <div class="sheet sheet--wide">
+      <div class="sheet-head">
+        <div><div class="sheet-kicker">FIELD MANUAL / LOADOUT</div><h2 class="sheet-title">技能图鉴</h2><p class="sheet-sub">技能不是装饰。每一次释放，都应该让战场向有利的方向偏转。</p></div>
+        <button class="icon-btn" data-nav="menu" aria-label="返回主菜单">←</button>
+      </div>
+      <div id="skill-cards" class="library-grid"></div>
+      <h2 style="margin-top:28px">坦克机型</h2>
+      <div id="tank-cards" class="library-grid"></div>
+      <div class="level-actions"><button class="btn btn--quiet btn--small" data-nav="menu"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button></div>
+    </div>
+  </section>
+
+  <!-- ============ 敌人图鉴 ============ -->
+  <section id="screen-enemies" class="screen screen--panel hidden" aria-label="敌人图鉴">
+    <div class="sheet sheet--wide">
+      <div class="sheet-head">
+        <div><div class="sheet-kicker">THREAT ARCHIVE / CONTACTS</div><h2 class="sheet-title">敌人图鉴</h2><p class="sheet-sub">只有遭遇过的敌人才会被记录。空格不是未知，空格是你还没活着见到它。</p></div>
+        <button class="icon-btn" data-nav="menu" aria-label="返回主菜单">←</button>
+      </div>
+      <div id="enemy-cards" class="library-grid"></div>
+      <div class="level-actions"><button class="btn btn--quiet btn--small" data-nav="menu"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button></div>
+    </div>
+  </section>
+
+  <!-- ============ 操作教程 ============ -->
+  <section id="screen-help" class="screen screen--panel hidden" aria-label="操作教程">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div><div class="sheet-kicker">FIELD MANUAL / CONTROLS</div><h2 class="sheet-title">操作教程</h2><p class="sheet-sub">先学会活下来，再学会赢得漂亮。</p></div>
+        <button class="icon-btn" data-nav="menu" aria-label="关闭教程">×</button>
+      </div>
+      <div class="help-grid">
+        <div class="help-card"><h3>桌面端 / DESKTOP</h3><p><b>W A S D</b> 移动坦克<br><b>鼠标移动</b> 转向瞄准 / 持续开火<br><b>J</b> 冲刺肘击 · <b>K</b> 脉冲释放<br><b>1 / 2 / 3 / 4</b> 四个主技能<br><b>5</b> 纳米重构 · <b>6</b> 星盾<br><b>P</b> 暂停</p></div>
+        <div class="help-card"><h3>触屏端 / TOUCH</h3><p><b>左侧摇杆</b> 控制移动<br><b>右侧摇杆</b> 控制射击方向<br><b>技能栏</b> 点击释放技能<br>拖动摇杆持续开火，松开即停。<br><b>守住中央星核。</b></p></div>
+      </div>
+      <p style="margin-top:14px;font-size:11.5px;line-height:1.9;color:var(--muted)">陨石墙可被子弹击碎；钢铁墙需要爆炸弹或星震脉冲。中央发光的 KJH 是作者精缩标识，不阻挡行进。</p>
+      <div class="story-actions">
+        <button class="btn btn--primary" id="help-start" style="display:none"><span><span class="btn-kicker">DEPLOY</span><span class="btn-label">开始吧</span></span><span class="btn-arrow">→</span></button>
+        <button class="btn btn--quiet btn--small" data-nav="menu" id="help-back"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 作者声明（菜单入口） ============ -->
+  <section id="screen-credit" class="screen hidden" aria-label="作者声明">
+    <div class="sheet sheet--narrow">
+      <div class="eyebrow"><span>ARCHIVE NOTE</span><em>CREDITS</em></div>
+      <h2 class="sheet-title" style="margin-top:14px">作者声明</h2>
+      <p style="margin-top:18px;font-size:14px;line-height:2.1">本游戏所有 <strong style="color:var(--amber)">音乐均为外部素材</strong>，非作者原创。<br>其他部分（代码、玩法、美术与世界观设计）为作者原创。</p>
+      <p class="credit-note" style="margin-top:20px">苍穹铁壁：星际远征 / TANK FORTRESS : STAR EXPEDITION</p>
+      <div style="margin-top:24px"><button class="btn btn--quiet btn--small" data-nav="menu"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button></div>
+    </div>
+  </section>
+
+  <!-- ============ 剧情 ============ -->
+  <section id="screen-story" class="screen hidden" aria-label="剧情">
     <div class="story-box">
-      <div class="chapter" id="story-chapter">CHAPTER 01</div>
+      <div class="story-chapter" id="story-chapter">CHAPTER 01</div>
       <h1 id="story-title">小行星前哨</h1>
       <p id="story-text"></p>
       <div id="story-tip" class="story-tip hidden"></div>
-      <div style="text-align:center;margin-top:22px;">
-        <button class="btn" id="story-start">开始作战</button>
+      <div class="story-actions"><button class="btn btn--primary" id="story-start"><span><span class="btn-kicker">DEPLOY</span><span class="btn-label">开始作战</span></span><span class="btn-arrow">→</span></button></div>
+    </div>
+  </section>
+
+  <!-- ============ 关卡完成 ============ -->
+  <section id="screen-win" class="screen hidden" aria-label="关卡完成">
+    <div class="sheet sheet--narrow">
+      <div class="result-kicker">SECTOR CLEARED</div>
+      <h2 id="win-title" class="sheet-title" style="margin-top:10px">关卡完成</h2>
+      <p id="win-text" style="font-size:13px;line-height:1.9;margin-top:12px"></p>
+      <div id="unlock-box" class="unlock-box" style="display:none"></div>
+      <div class="result-actions">
+        <button class="btn btn--primary" id="win-next"><span><span class="btn-kicker">NEXT SECTOR</span><span class="btn-label">下一关</span></span><span class="btn-arrow">→</span></button>
+        <button class="btn btn--quiet btn--small" id="win-menu"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- 过关结算 -->
-  <div id="screen-win" class="screen hidden">
-    <div class="panel" style="text-align:center;">
-      <h2 id="win-title">关卡完成</h2>
-      <p id="win-text" style="font-size:min(4vw,17px);"></p>
-      <div id="unlock-box" style="margin:12px 0;text-align:left;display:none;"></div>
-      <button class="btn" id="win-next">下一关 ▶</button>
-      <button class="btn small" id="win-menu">返回主菜单</button>
+  <!-- ============ 失败 ============ -->
+  <section id="screen-lose" class="screen hidden" aria-label="任务失败">
+    <div class="sheet sheet--narrow">
+      <div class="result-kicker" style="color:var(--danger)">SIGNAL LOST</div>
+      <h2 class="sheet-title" style="margin-top:10px;color:var(--danger)">任务失败</h2>
+      <p id="lose-text" style="font-size:13px;line-height:1.9;margin-top:12px"></p>
+      <div class="result-actions">
+        <button class="btn btn--primary" id="lose-retry"><span><span class="btn-kicker">REDEPLOY</span><span class="btn-label">重新挑战</span></span><span class="btn-arrow">↻</span></button>
+        <button class="btn btn--quiet btn--small" id="lose-menu"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <!-- 失败结算 -->
-  <div id="screen-lose" class="screen hidden">
-    <div class="panel" style="text-align:center;">
-      <h2 style="color:var(--danger);">任务失败</h2>
-      <p id="lose-text" style="font-size:min(4vw,17px);"></p>
-      <button class="btn" id="lose-retry">重新挑战</button>
-      <button class="btn small" id="lose-menu">返回主菜单</button>
+  <!-- ============ 无尽结算 ============ -->
+  <section id="screen-endless" class="screen hidden" aria-label="永夜结算">
+    <div class="sheet sheet--narrow">
+      <div class="result-kicker">ENDLESS WARFARE / RECORD</div>
+      <h2 class="sheet-title" style="margin-top:10px">永夜鏖战</h2>
+      <p id="endless-text" style="font-size:13px;line-height:2;margin-top:12px"></p>
+      <div class="result-actions">
+        <button class="btn btn--primary" id="endless-retry"><span><span class="btn-kicker">ANOTHER RUN</span><span class="btn-label">再来一局</span></span><span class="btn-arrow">↻</span></button>
+        <button class="btn btn--quiet btn--small" id="endless-menu"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <!-- 无尽模式结算 -->
-  <div id="screen-endless" class="screen hidden">
-    <div class="panel" style="text-align:center;">
-      <h2 style="color:var(--gold);">永夜鏖战 结算</h2>
-      <p id="endless-text" style="font-size:min(4.6vw,20px);line-height:2;"></p>
-      <button class="btn" id="endless-retry">再来一局</button>
-      <button class="btn small" id="endless-menu">返回主菜单</button>
+  <!-- ============ 新敌人 ============ -->
+  <section id="screen-newenemy" class="screen hidden" aria-label="新敌人播报">
+    <div class="sheet sheet--narrow">
+      <div class="result-kicker" style="color:var(--danger)">NEW CONTACT / ANALYSIS</div>
+      <h2 id="newenemy-title" class="sheet-title" style="margin-top:10px;color:var(--danger)">！新敌人出现了！</h2>
+      <p id="newenemy-desc" style="font-size:13px;line-height:1.9;margin-top:14px"></p>
+      <div class="result-actions"><button class="btn btn--primary" id="newenemy-confirm"><span><span class="btn-kicker">CONTINUE</span><span class="btn-label">确认 · 继续战斗</span></span><span class="btn-arrow">→</span></button></div>
     </div>
-  </div>
+  </section>
 
-  <!-- 新敌人播报（基础兵种首次出现，暂停游戏直到确认） -->
-  <div id="screen-newenemy" class="screen hidden" style="z-index:10;">
-    <div class="panel" style="text-align:center;max-width:520px;">
-      <h2 id="newenemy-title" style="color:var(--danger);">！新敌人出现了！</h2>
-      <p id="newenemy-desc" style="font-size:min(4vw,16px);line-height:1.9;margin:14px 0;"></p>
-      <button class="btn" id="newenemy-confirm">确认 · 继续战斗</button>
+  <!-- ============ 暂停 ============ -->
+  <section id="pause-overlay" class="screen hidden" aria-label="暂停">
+    <div class="sheet sheet--narrow">
+      <div class="pause-mark">Ⅱ</div>
+      <div class="result-kicker">TACTICAL LINK SUSPENDED</div>
+      <h2 class="sheet-title" style="margin-top:10px">游戏暂停</h2>
+      <p style="font-size:12px;color:var(--muted);margin-top:10px">按 <b style="color:var(--cyan)">P</b> 或点击下面按钮继续战斗</p>
+      <div class="result-actions">
+        <button class="btn btn--primary" id="pause-resume"><span><span class="btn-kicker">RESUME</span><span class="btn-label">继续战斗</span></span><span class="btn-arrow">→</span></button>
+        <button class="btn btn--quiet btn--small" id="pause-menu"><span class="btn-label">返回主菜单</span><span class="btn-arrow">←</span></button>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <!-- 暂停遮罩（P 键 / HUD暂停按钮） -->
-  <div id="pause-overlay" class="screen hidden" style="z-index:9;">
-    <div class="panel" style="text-align:center;max-width:440px;">
-      <h2 style="letter-spacing:.2em;">⏸ 游戏暂停</h2>
-      <p style="margin:16px 0;color:var(--dim);font-size:min(4vw,15px);">按 <b style="color:var(--cyan);">P</b> 键或点击按钮继续战斗</p>
-      <button class="btn" id="pause-resume">继续战斗</button>
-      <button class="btn small" id="pause-menu" style="margin-top:8px;">返回主菜单</button>
-    </div>
-  </div>
-
-  <!-- 游戏内HUD -->
+  <!-- ============ HUD ============ -->
   <div id="hud" class="hidden">
-    <div class="topbar">
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        <div class="hud-chip" id="hud-core">星核 <b>5</b></div>
-        <div class="hud-chip" id="hud-player">星卫-MK1 · 血量 <b>5/5</b></div>
-        <div class="hud-chip hidden" id="hud-timer">坚守 <b>0</b>s</div>
-        <div class="hud-chip hidden" id="hud-bosshp">裂隙泰坦 <b>60/60</b></div>
+    <div class="hud-top">
+      <div class="hud-id"><div class="hud-id-mark">TF</div><div class="hud-id-copy"><strong>ORBITAL DEFENSE</strong><span>LIVE COMBAT / 3247</span></div></div>
+      <div class="hud-metrics">
+        <div class="hud-chip core" id="hud-core"></div>
+        <div class="hud-chip" id="hud-player"></div>
       </div>
-      <div id="hud-buffs" style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;"></div>
-      <button class="btn small" id="hud-pause">⏸ 暂停</button>
+      <div class="hud-right"><div id="hud-buffs"></div><button class="icon-btn" id="hud-pause" aria-label="暂停">Ⅱ</button></div>
     </div>
+    <div id="hud-bosshp" class="hidden"></div>
+    <div id="hud-timer" class="hidden"></div>
     <div id="progress-wrap">
+      <div class="progress-meta"><span id="hud-wave">WAVE 01</span><span>MISSION PROGRESS</span></div>
       <div id="progress-bar"><div id="progress-fill"></div><div id="flag-nodes"></div><div id="progress-pct">0%</div></div>
     </div>
     <div id="skillbar"></div>
     <div id="keyhint"></div>
   </div>
+
   <div id="banner"></div>
+  <div id="banner-bottom"></div>
   <div id="titan-vignette"></div>
 
-  <!-- 触控UI -->
+  <!-- ============ 触控 ============ -->
   <div id="touch-ui">
     <div class="joy" id="joy-move"><div class="base"></div><div class="knob" id="knob-move"></div></div>
     <div class="joy" id="joy-shoot"><div class="base"></div><div class="knob" id="knob-shoot"></div></div>
     <div id="t-skillbar"></div>
   </div>
-
 </div>
 
-<!-- 主菜单粒子覆盖层：置于UI之上，保证粒子清晰可见且不遮挡点击 -->
-<canvas id="fxoverlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:60;"></canvas>
+<canvas id="fxoverlay"></canvas>
 
-<!-- 背景图 base64 -->
-<script src="bg.js?v=16"></script>
-<!-- 数据与逻辑（音乐使用同目录 .mp3 文件，避免 42MB base64 阻塞首次加载） -->
-<script src="levels.js?v=22"></script>
-<script src="enemies.js?v=22"></script>
-<script src="game.js?v=23"></script>
-<!-- 加载失败兜底：若核心脚本未加载（如直接从压缩包内打开 index.html），给出明确指引而非无限等待 -->
+<script src="bg.js?v=70"></script>
+<script src="levels.js?v=70"></script>
+<script src="enemies.js?v=70"></script>
+<script src="game.js?v=70"></script>
 <script>
-setTimeout(function () {
+setTimeout(function(){
   if (typeof G !== 'undefined') return;
   var ls = document.getElementById('loadstatus'), sub = document.getElementById('load-sub');
   if (ls) ls.textContent = '加载失败';
