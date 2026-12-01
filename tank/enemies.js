@@ -52,15 +52,9 @@ class Enemy {
   // 被玩家子弹打中
   hit(dmg) {
     if (!this.alive) return;
-    // 出场锁血（小Boss 30s）：期间完全免疫伤害，金色火花反馈
-    if (this.spawnLockT > 0) {
-      this.flash = 0.08;
-      this.game.hitFx(this.cx, this.cy, '#ffd166');
-      return;
-    }
     this.hp -= dmg;
     this.flash = 0.12;
-    // 锁血下限（泰坦过渡阶段 hpFloor=400，此期间无法被打到更低）
+    // 锁血下限（仅泰坦过渡阶段 hpFloor=400，此期间无法被打到更低）
     if (this.hpFloor !== undefined && this.hp < this.hpFloor) this.hp = this.hpFloor;
     if (this.hp <= 0) this.die();
   }
@@ -138,7 +132,6 @@ class Enemy {
   updateEnemy(dt) {
     if (!this.alive) { this.deadTimer -= dt; return false; }
     if (this.flash > 0) this.flash -= dt;
-    if (this.spawnLockT > 0) this.spawnLockT -= dt;
     if (this.tauntTimer > 0) { this.tauntTimer -= dt; if (this.tauntTimer <= 0) this.taunt = null; }
     if (this.slow > 0) this.slow -= dt;
     if (this.stunT > 0) this.stunT -= dt;

@@ -584,11 +584,9 @@ const G = {
     if (this.map.spawns.length) e.spawnPt = { x: pos.x, y: pos.y };
     // 裂隙特效
     this.riftAt(pos.x + e.w / 2, pos.y + e.h / 2);
-    // 小Boss出场自带30s锁血护盾（泰坦除外，泰坦另有过渡锁血机制），并提示玩家
+    // 小Boss出场：已移除出场锁血，登场即可被正常击伤（泰坦的过渡锁血机制仍保留）
     if (ENEMY_TYPES[type].boss && type !== 'titan') {
-      e.spawnLock = 30;
-      e.spawnLockT = 30;
-      this.banner('「' + ENEMY_TYPES[type].name + '」登场 · 30秒锁血护盾！', 'small danger');
+      this.banner('「' + ENEMY_TYPES[type].name + '」登场！', 'small danger');
     }
     // 首次遭遇记录：快速体验模式下不读历史存档，本关内每个敌人首次出现都重新播报
     const isNew = this.quickPlay ? this.markQuickSeen(type) : Save.markEncounter(type);
@@ -3774,21 +3772,7 @@ const G = {
       const ty = e.cy - e.h/2 - 14;
       ctx.strokeText(e.taunt, e.cx, ty); ctx.fillText(e.taunt, e.cx, ty);
     }
-    // 小Boss出场锁血护盾（30s）：金色脉冲护盾圈 + 剩余秒数
-    if (e.spawnLockT > 0) {
-      const rr = e.w * 0.74;
-      ctx.strokeStyle = 'rgba(255,209,102,.9)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(e.cx, e.cy, rr + Math.sin(performance.now() * 0.02) * 4, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,209,102,.35)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(e.cx, e.cy, rr + 8 + Math.sin(performance.now() * 0.03) * 5, 0, TAU); ctx.stroke();
-      ctx.fillStyle = '#ffd166'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
-      const lockTxt = '锁血 ' + Math.ceil(e.spawnLockT) + 's';
-      ctx.strokeText(lockTxt, e.cx, e.cy - e.h / 2 - 12);
-      ctx.fillText(lockTxt, e.cx, e.cy - e.h / 2 - 12);
-    }
+    // 小Boss：已移除出场锁血护盾，无护盾圈与锁血倒计时绘制
     // 眩晕符号：3颗旋转五角星围绕Boss头部旋转 + 剩余秒数（被脉冲释放阻断冲撞后10s）
     if (e.stunT > 0) {
       const t = performance.now() * 0.004;
