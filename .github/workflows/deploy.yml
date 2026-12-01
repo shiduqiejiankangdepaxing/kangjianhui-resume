@@ -1,8 +1,21 @@
 name: Deploy to GitHub Pages
 
+# ────────────────────────────────────────────────────────────────
+# 2026-12-01 修改说明
+#
+# 本站线上内容由 **gh-pages 分支** 直接发布
+# （Settings → Pages → Deploy from a branch → gh-pages / root）。
+#
+# 旧版本此工作流会在「push 到 main」时自动解包两个 zip 并部署，
+# 会覆盖 gh-pages 分支上的更新——这就是被改掉的原因。现在：
+#   1) 只允许手动触发（Actions 页面 → Run workflow），不再随 main 自动运行；
+#   2) 部署内容改为 gh-pages 分支本身，与线上保持一致。
+#
+# 那两份 zip（GitHub发布-site-core.zip / GitHub发布-tank.zip）已不再被此工作流使用，
+# 仅作历史归档保留。
+# ────────────────────────────────────────────────────────────────
+
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,18 +34,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
 
-      - name: Unpack site
-        run: |
-          mkdir -p _site
-          unzip -q "GitHub发布-site-core.zip" -d _site
-          mkdir -p _site/tank
-          unzip -q "GitHub发布-tank.zip" -d _site/tank
+      - name: Drop git metadata before publishing
+        run: rm -rf .git
 
       - uses: actions/configure-pages@v5
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: .
+
       - id: deployment
         uses: actions/deploy-pages@v4
