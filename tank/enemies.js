@@ -62,6 +62,9 @@ class Enemy {
   die() {
     if (!this.alive) return;
     this.alive = false;
+    // 清理可能残留的机制状态，避免死亡后仍在驱动冲撞/激光/施法
+    this.charge = null; this.fury = null; this.laser = null; this.blinkAnim = null;
+    this.state = 'dead'; this.stateTimer = 0; this.hpFloor = undefined;
     // 小Boss 5s、最终Boss（泰坦）7s 死亡爆炸动画；基础兵种保持原有死亡表现
     if (this.def.boss) {
       this.deadTimer = this.type === 'titan' ? 7 : 5;
@@ -294,6 +297,98 @@ function bomberUpdate(e, dt, g) {
     e.shootTimer = (0.9 + Math.random() * 0.5) / d;
   }
 }
+
+/* ---------------- 基础兵种：星陨迫击坦 ---------------- */
+function mortarUpdate(e, dt, g) {
+  if (!e.updateEnemy(dt)) return;
+  const p = g.player;
+  const core = (g.core && g.core.alive) ? g.core : null;
+  let target = (p && p.alive) ? p : core;
+  if (target) {
+    const d = Math.hypot(target.cx - e.cx, target.cy - e.cy);
+    // 远程压制位：太近就后退，保持 5~9 格射距
+    if (d < TILE * 5 && e.randomDir <= 0) {
+      const ax = (e.cx - target.cx) / (d || 1), ay = (e.cy - target.cy) / (d || 1);
+      e.desiredDir = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 1 : 3) : (ay > 0 ? 2 : 0);
+    } else if (d > TILE * 9 && e.randomDir <= 0) {
+      e.facePoint(target.cx, target.cy);
+    } else if (e.randomDir <= 0) {
+      // 在射距内缓慢横向移动，避免站桩
+      if (e.strafeT === undefined) e.strafeT = 0.6;
+      e.strafeT -= dt;
+      if (e.strafeT <= 0) { e.desiredDir = (e.desiredDir + (Math.random() < 0.5 ? 1 : 3)) % 4; e.strafeT = 1.2 + Math.random(); }
+    }
+  } else if (Math.random() < 0.02) e.desiredDir = Math.random() * 4 | 0;
+  e.updateAim(dt);
+  e.step(dt);
+  const d2 = g.diff || 1;
+  e.shootTimer -= dt;
+  if (e.shootTimer <= 0 && target && !g.enemyFleeCheck(e)) {
+    g.enemyMortar(e, target, 2);
+    e.shootTimer = (3.6 + Math.random() * 1.6) / d2;
+  }
+}
+
+/* ---------------- 基础兵种：折跃穿刺者 ---------------- */
+function lancerUpdate(e, dt, g) {
+  if (!e.updateEnemy(dt)) return;
+  const p = g.player;
+  e.cd.fire = e.cd.fire ?? 2.4;
+  e.cd.fire -= dt;
+  if (e.state === 'charging') {
+    // 架设蓄力：不移动，持续锁定玩家方向，2秒后发射高速穿甲弹
+    e.stateTimer -= dt;
+    if (p && p.alive) e.aim = Math.atan2(p.cy - e.cy, p.cx - e.cx);
+    if (e.stateTimer <= 0) {
+      if (p && p.alive) g.enemyShoot(e, e.aim, 2, { pierce: true, speed: 13, color: '#3fe3c8', r: 5 });
+      e.state = 'idle';
+      e.cd.fire = (3.4 + Math.random() * 1.2) / (g.diff || 1);
+    }
+    return;
+  }
+  if (p && p.alive) { if (e.randomDir <= 0) e.facePoint(p.cx, p.cy); }
+  else if (Math.random() < 0.02) e.desiredDir = Math.random() * 4 | 0;
+  e.updateAim(dt);
+  e.step(dt);
+  if (e.cd.fire <= 0 && p && p.alive && !g.enemyFleeCheck(e)) {
+    e.state = 'charging'; e.stateTimer = 2;
+  }
+}
+
+/* ---------------- 基础兵种：裂网织网者 ---------------- */
+function weaverUpdate(e, dt, g) {
+  if (!e.updateEnemy(dt)) return;
+  const p = g.player;
+  const core = (g.core && g.core.alive) ? g.core : null;
+  let target = (p && p.alive) ? p : core;
+  if (target) { if (e.randomDir <= 0) e.facePoint(target.cx, target.cy); }
+  else if (Math.random() < 0.02) e.desiredDir = Math.random() * 4 | 0;
+  e.updateAim(dt);
+  e.step(dt);
+  e.shootTimer -= dt;
+  if (e.shootTimer <= 0 && target && !g.enemyFleeCheck(e)) {
+    g.enemyNet(e, target);
+    e.shootTimer = (4.2 + Math.random() * 1.6) / (g.diff || 1);
+  }
+}
+
+/* ---------------- 基础兵种：裂隙信标（不动的召唤装置） ---------------- */
+function beaconUpdate(e, dt, g) {
+  if (!e.updateEnemy(dt)) return;
+  // 信标不移动、不射击，只持续从裂隙里拉兵；被摧毁前会一直增兵
+  e.cd.summon = e.cd.summon ?? 6;
+  e.cd.summon -= dt;
+  if (e.cd.summon <= 0) {
+    e.cd.summon = 8;
+    if (g.enemies.filter(x => x.alive).length < 14) {
+      g.spawnAround(e, 'grunt', 2);
+      g.riftAt(e.cx, e.cy);
+      g.banner('裂隙信标正在增兵！', 'small');
+    }
+  }
+  e.aim += dt * 1.6;   // 缓慢旋转（纯视觉）
+}
+
 
 /* ---------------- 小Boss：集群督军 ---------------- */
 function overseerUpdate(e, dt, g) {
@@ -539,6 +634,10 @@ function titanUpdate(e, dt, g) {
   e.cd.scatter = e.cd.scatter ?? 8;
   e.cd.gblow = e.cd.gblow ?? 9;
   e.cd.fury = e.cd.fury ?? 16;   // 裂隙狂冲：二阶段连续5次锁定冲撞，CD较长
+  e.cd.gravity = e.cd.gravity ?? 14;
+  e.cd.meteor = e.cd.meteor ?? 12;
+  e.cd.sweep = e.cd.sweep ?? 15;
+  e.cd.crossfire = e.cd.crossfire ?? 12;
   e.cd.warp = e.cd.warp ?? 9;        // 紧急卡墙脱困用（Enemy.step 兜底）；常规闪现由下方独立定时器 warpT 驱动
   e.cd.fblow = e.cd.fblow ?? null;
   for (const k in e.cd) if (e.cd[k] !== null) e.cd[k] -= dt;
@@ -610,6 +709,10 @@ function titanUpdate(e, dt, g) {
     if (e.cd.charge <= 0) pool.push('charge');
     if (e.cd.volley <= 0) pool.push('volley');
     if (e.cd.scatter <= 0) pool.push('scatter');
+    if (e.cd.crossfire <= 0) pool.push('crossfire');
+    if (e.cd.gravity <= 0) pool.push('gravity');
+    if (e.phase2 && e.cd.meteor <= 0) pool.push('meteor');
+    if (e.phase2 && e.cd.sweep <= 0) pool.push('sweep');
     if (e.phase2 && e.cd.gblow <= 0 && !g._lastWasBlow) pool.push('gblow');
     if (e.phase2 && e.cd.fury <= 0) pool.push('fury');
     if (pool.length) {
@@ -675,6 +778,26 @@ function doTitanSkill(e, s, g) {
       g.titanFuryCharge(e);
       e.cd.fury = 16;
       break;
+    case 'crossfire':
+      g.bossSkill(e, 'crossfire', '裂隙泰坦');
+      g.titanCrossfire(e);
+      e.cd.crossfire = 11;
+      break;
+    case 'gravity':
+      g.bossSkill(e, 'gravity', '裂隙泰坦');
+      g.titanGravity(e);
+      e.cd.gravity = 13;
+      break;
+    case 'meteor':
+      g.bossSkill(e, 'meteor', '裂隙泰坦');
+      g.titanMeteorRain(e);
+      e.cd.meteor = 11;
+      break;
+    case 'sweep':
+      g.bossSkill(e, 'sweep', '裂隙泰坦');
+      g.titanSweepLaser(e);
+      e.cd.sweep = 14;
+      break;
   }
 }
 
@@ -682,6 +805,7 @@ function doTitanSkill(e, s, g) {
 const ENEMY_UPDATER = {
   grunt: gruntUpdate, heavy: heavyUpdate, sniper: sniperUpdate, charger: chargerUpdate,
   shifter: shifterUpdate, bomber: bomberUpdate,
+  mortar: mortarUpdate, lancer: lancerUpdate, weaver: weaverUpdate, beacon: beaconUpdate,
   overseer: overseerUpdate, phantom: phantomUpdate, raider: raiderUpdate, titan: titanUpdate
 };
 

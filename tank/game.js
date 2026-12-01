@@ -273,6 +273,9 @@ class Bullet {
     this.bomb = !!opt.bomb;          // 焚毁轰炸坦燃烧弹：慢速闪烁、命中实体/障碍后爆炸
     this.homing = !!opt.homing;      // 追踪弹
     this.gblow = !!opt.gblow;        // 巨型裂隙爆破弹
+    this.mortar = !!opt.mortar;      // 迫击弹：空中飞行，落到目标点后爆炸
+    this.tx = opt.tx; this.ty = opt.ty;   // 迫击弹落点（可为 null，则沿 angle 直飞）
+    this.net = !!opt.net;            // 裂隙丝网：落点铺开黏着区，不直接造成伤害
     this.ally = !!opt.ally;          // 友军炮弹（不破坏墙体）
     this.arm = opt.arm || 0;         // 最小飞行距离（格）：达到前不造成伤害，防止贴脸弹幕瞬间灌满秒杀
     this.dist = 0;                   // 已飞行像素距离（累计）
@@ -425,6 +428,12 @@ const G = {
     this._lastWasBlow = false;
     this._finaleStarted = false;   // 最终Boss战是否已开始（防止 checkWaveProgress 反复触发生成多个泰坦）
     this._finalBlowActive = false;
+    this._finalBlowGuard = 0;
+    this.fullRedWarn = null; this.smallWarns = [];
+    this.hazards = []; this.gravityField = null; this.meteors = []; this.sweeps = [];
+    this.flashFx = 0;
+    // 鼠标蓄力炮：按住左键蓄力，松开释放贯穿炮
+    this.charge = { on: false, t: 0, max: 1.4 };
     this._victoryTimer = 0;   // 最终Boss死亡动画计时（非零时倒计时通关）
     this.lastKiller = null;   // 玩家死亡原因，进入关卡时清空
     this.paused = false;
@@ -706,22 +715,43 @@ const G = {
   // 无尽模式波次
   nextEndlessWave() {
     this.endless.wave++;
-    const wv = Math.min(this.endless.wave, 12);
-    const pool = ['grunt','heavy','sniper','charger','shifter','bomber'];
-    // 越往后越高危
-    let list = [];
-    const count = 4 + wv * 2;
-    for (let i = 0; i < count; i++) {
-      let idx = Math.random() * (3 + Math.min(wv, 5)) | 0;
-      list.push(pool[clamp(idx, 0, 5)]);
-    }
-    // 第5波起刷新大小boss，难度随波数递增
     const w = this.endless.wave;
-    if (w >= 5) {
-      let small = w >= 9 ? 2 : 1;              // 第9波起每波2个小boss
-      if (w >= 14) small = 3;                  // 第14波起每波3个小boss
-      for (let i = 0; i < small; i++) list.push(['overseer','phantom','raider'][Math.random()*3|0]);
-      if (w >= 11 && (w - 11) % 3 === 0) list.push('titan');   // 第11波起每3波登场1个大boss
+    const wv = Math.min(w, 12);
+    // 基础兵种池随波次逐步解锁（前几波不会一上来就满编）
+    const pool = ['grunt', 'grunt', 'heavy'];
+    if (w >= 2) pool.push('sniper');
+    if (w >= 3) pool.push('charger', 'bomber');
+    if (w >= 4) pool.push('shifter', 'mortar');
+    if (w >= 6) pool.push('weaver');
+    if (w >= 8) pool.push('lancer');
+    if (w >= 10) pool.push('beacon');
+    let list = [];
+    const count = Math.min(6 + w * 2, 30);   // 数量随波次上升但设上限，避免后期一屏丧尸
+    for (let i = 0; i < count; i++) {
+      list.push(pool[Math.random() * pool.length | 0]);
+    }
+    // —— Boss 登场节奏重做 ——
+    // 旧版第5波起每波必出小Boss，密度过高；改为：第9波起每4波一次小Boss，且每12波只有一次大Boss。
+    if (w >= 9 && (w - 9) % 4 === 0) {
+      let small = 1;
+      if (w >= 18) small = 2;
+      if (w >= 26) small = 3;
+      const bossPool = ['overseer', 'phantom', 'raider'];
+      for (let i = 0; i < small; i++) list.push(bossPool[Math.random() * 3 | 0]);
+      this._endlessBossWave = true;
+    } else {
+      this._endlessBossWave = false;
+    }
+    // 大Boss：第15波起每12波登场一次（15/27/39…），且不与小Boss同波
+    if (w >= 15 && (w - 15) % 12 === 0) {
+      list.push('titan');
+      this._endlessBossWave = true;
+      if (this.level.id !== 6) list = list.filter(t => t !== 'beacon');
+    }
+    // 每 5 波安排一次“喘息波”：只出轻型单位，数量缩减，给玩家补状态
+    if (w % 5 === 0 && !this._endlessBossWave) {
+      list = list.map(t => (t === 'heavy' || t === 'charger' || t === 'beacon') ? 'grunt' : t);
+      list = list.slice(0, Math.max(6, Math.floor(list.length * 0.7)));
     }
     this.spawnQueue = list;
     this.totalInWave = list.length; this.killedInWave = 0; this.aliveInWave = 0;
@@ -741,6 +771,11 @@ const G = {
     // 死亡爆炸：所有敌机（含Boss、无尽模式）阵亡时炸毁周围一圈陨石与钢铁障碍物
     this.deathExplosion(e.cx, e.cy, Math.max(1, Math.round(e.size * 1.2)), e.color);
     if (e.type === 'titan') {
+      // Boss 阵亡后清空所有与其绑定的场效应，避免死亡后仍在伤害玩家
+      this.gravityField = null; this.meteors = []; this.sweeps = [];
+      this._finalBlowActive = false; this._finalBlowGuard = 0;
+      this.fullRedWarn = null; this.smallWarns = [];
+      if (this.boss === e) this.boss = null;
       if (this.level.endless) {
         // 无尽模式：击杀泰坦不结束游戏，巨额分数奖励并继续
         this.endless.score += 1000;
@@ -878,7 +913,7 @@ const G = {
   },
   // 按技能判定"已发动/即将发动"：已发动=瞬间生效（召唤/连射/瞬移/爆破弹/妖星齐射等）；即将发动=有预警或蓄力（墙体/冲撞/八向激光/终末裂隙爆破）
   bossSkill(e, skillId, name) {
-    const done = ['summon', 'doom', 'volley', 'warp', 'gblow', 'blink', 'barrage', 'pulse', 'chain', 'chainfinish'].indexOf(skillId) >= 0;
+    const done = ['summon', 'doom', 'volley', 'warp', 'gblow', 'blink', 'barrage', 'pulse', 'chain', 'chainfinish', 'gravity', 'crossfire', 'meteor'].indexOf(skillId) >= 0;
     this.bossSkillText(name, SKILL_DISPLAY[skillId] || skillId, done ? 'done' : 'warn');
   },
 
@@ -1129,6 +1164,45 @@ const G = {
     return true;
   },
 
+  // ⑥虚空引力场：以Boss为圆心拉扯玩家，减速并持续小伤害；向外跑需要顶着吸力
+  titanGravity(e) {
+    this.gravityField = { x: e.cx, y: e.cy, r: TILE * 7.5, t: 3.6, hitT: 0 };
+    this.ringFx(e.cx, e.cy, TILE * 3, '#c74bff');
+  },
+  // ⑦星陨雨：全图随机9个落点红预警，2.6s后陨星砸落
+  titanMeteorRain(e) {
+    this.meteors = this.meteors || [];
+    const n = e.phase2 ? 12 : 9;
+    for (let i = 0; i < n; i++) {
+      const x = TILE + Math.random() * (this.map.cols * TILE - TILE * 2);
+      const y = TILE + Math.random() * (this.map.rows * TILE - TILE * 2);
+      this.meteors.push({ x, y, t: 2.6 });
+      this.warnCircle(x, y, TILE * 1.6, '#ff9640');
+    }
+  },
+  // ⑧轨道扫射：以Boss当前坐标为中心的两条旋转激光，持续4.5s缓慢扫过全场
+  titanSweepLaser(e) {
+    this.sweeps = this.sweeps || [];
+    const base = Math.random() * TAU;
+    for (let i = 0; i < 2; i++) {
+      this.sweeps.push({ x: e.cx, y: e.cy, a: base + i * Math.PI / 2, rot: (i ? -1 : 1) * 0.38, t: 4.5, hitT: 0 });
+    }
+    AudioMgr.sfx('laser');
+  },
+  // ⑨裂隙十字炮：以Boss为中心分两轮打出 8 向 + 斜 8 向弹幕
+  titanCrossfire(e) {
+    for (let k = 0; k < 2; k++) {
+      setTimeout(() => {
+        if (!this.running || !e.alive || this._finalBlowActive || !this.player || !this.player.alive) return;
+        for (let s = 0; s < 8; s++) {
+          const a = s / 8 * TAU + (k ? Math.PI / 8 : 0);
+          this.enemyShoot(e, a, 2, { speed: 7, color: '#ff4d6d' });
+        }
+        this.ringFx(e.cx, e.cy, TILE * 2, '#ff4d6d');
+      }, k * 420);
+    }
+  },
+
   titanVolley(e) {
     // ④定向连射：锁定玩家定向48连射（每次射击都会重新定位玩家位置）
     const p = this.player;
@@ -1208,6 +1282,35 @@ const G = {
     const b = new Bullet('player', p.cx, p.cy, angle, baseDmg, { color: '#37f6ff' });
     this.bullets.push(b);
     this.muzzleFx(p.cx + Math.cos(angle) * TILE * 0.6, p.cy + Math.sin(angle) * TILE * 0.6);
+  },
+
+  // ---------- 鼠标专用：蓄力贯穿炮 ----------
+  // 按住左键蓄力，松开时按蓄力时长发射一发贯穿全场的光束炮（3~9伤害）
+  fireChargeShot(held) {
+    const p = this.player;
+    if (!p || !p.alive) return;
+    const power = clamp((held - 0.5) / (this.charge.max - 0.5), 0, 1);
+    const dmg = 3 + Math.round(power * 6);       // 3 / 4 / ... / 9
+    const b = new Bullet('player', p.cx, p.cy, p.aim, dmg, {
+      pierce: true, color: '#9be7ff', speed: 17 + power * 7, r: 8 + power * 6, arm: 0
+    });
+    b.chargeShot = true;
+    b.trail = [];
+    this.bullets.push(b);
+    // 后坐力 + 枪口闪光 + 屏幕震动
+    this.shake = Math.max(this.shake, 4 + power * 8);
+    this.muzzleFx(p.cx + Math.cos(p.aim) * TILE * 0.7, p.cy + Math.sin(p.aim) * TILE * 0.7);
+    this.ringFx(p.cx, p.cy, TILE * (0.8 + power), '#9be7ff');
+    this.flashFx = Math.max(this.flashFx, 12 + power * 26);
+    AudioMgr.sfx('laser');
+    // 满蓄力额外沿路径炸开沿线障碍（体现“炮”的威力）
+    if (power >= 0.99) {
+      for (let d = 1; d <= 6; d++) {
+        const c = Math.floor((p.cx + Math.cos(p.aim) * TILE * d) / TILE);
+        const r = Math.floor((p.cy + Math.sin(p.aim) * TILE * d) / TILE);
+        if (this.map.at(c, r) === 1) this.map.destroyTile(c, r, true);
+      }
+    }
   },
 
   // ---------- 技能 ----------
@@ -1673,6 +1776,11 @@ const G = {
   winLevel() {
     if (this.state !== 'playing') return;
     this.state = 'win'; this.running = false;
+    // 结算时清空所有 Boss 场效应与蓄力状态，避免遮罩后仍在扣血/闪屏
+    this.gravityField = null; this.meteors = []; this.sweeps = []; this.hazards = [];
+    this.fullRedWarn = null; this.smallWarns = [];
+    this._finalBlowActive = false; this._finalBlowGuard = 0;
+    if (this.charge) { this.charge.on = false; this.charge.t = 0; }
     this.AudioMgrPlay('main');
     const lv = this.level;
     // 存档解锁
@@ -1704,6 +1812,11 @@ const G = {
   loseLevel() {
     if (this.state !== 'playing') return;
     this.state = 'lose'; this.running = false;
+    // 死亡结算同样清场，防止遮罩后仍有陨星/激光/黏着区继续生效
+    this.gravityField = null; this.meteors = []; this.sweeps = []; this.hazards = [];
+    this.fullRedWarn = null; this.smallWarns = [];
+    this._finalBlowActive = false; this._finalBlowGuard = 0;
+    if (this.charge) { this.charge.on = false; this.charge.t = 0; }
     this.AudioMgrPlay('main');
     const lv = this.level;
     // 死亡原因优先指向实际击杀者，其次按关卡类型兜底
@@ -2185,6 +2298,8 @@ const G = {
       }
     }
     if (this.shake > 0) this.shake *= 0.9;
+    if (this.flashFx > 0) this.flashFx = Math.max(0, this.flashFx - dt * 900);
+    this.updateHazards(dt);
     this.updateCamera();
     this.updatePlayer(dt);
     this.updateEnemies(dt);
@@ -2269,6 +2384,48 @@ const G = {
   },
 
   updateBossExtra(dt) {
+    // —— 泰坦新技能场：引力场 / 星陨雨 / 轨道扫射 ——
+    if (this.gravityField) {
+      const g = this.gravityField;
+      g.t -= dt;
+      const p = this.player;
+      if (p && p.alive) {
+        const d = Math.hypot(p.cx - g.x, p.cy - g.y) || 1;
+        if (d < g.r) {
+          const pull = TILE * 1.9 * (1 - d / g.r) * dt;
+          this.moveEntity(p, (g.x - p.cx) / d * pull, (g.y - p.cy) / d * pull, false, true);
+          p.slow = Math.max(p.slow || 0, 0.35);
+          g.hitT -= dt;
+          if (g.hitT <= 0 && d < TILE * 2.4) { g.hitT = 1.1; this.damagePlayer(1, this.boss); }
+        }
+      }
+      if (g.t <= 0) this.gravityField = null;
+    }
+    if (this.meteors && this.meteors.length) {
+      for (let i = this.meteors.length - 1; i >= 0; i--) {
+        const m = this.meteors[i];
+        m.t -= dt;
+        if (m.t <= 0) {
+          const p = this.player;
+          if (p && p.alive && !p.dash.active && dist(m.x, m.y, p.cx, p.cy) < TILE * 1.6) this.damagePlayer(2, this.boss);
+          this.explodeFx(m.x, m.y, TILE * 1.6, '#ff9640');
+          this.shake = Math.max(this.shake, 6);
+          this.meteors.splice(i, 1);
+        }
+      }
+    }
+    if (this.sweeps && this.sweeps.length) {
+      for (let i = this.sweeps.length - 1; i >= 0; i--) {
+        const s = this.sweeps[i];
+        s.t -= dt; s.a += s.rot * dt;
+        if (s.hitT > 0) s.hitT -= dt;
+        const p = this.player;
+        if (p && p.alive && !p.dash.active && s.hitT <= 0 && this.pointOnRay(p.cx, p.cy, s.x, s.y, s.a, TILE * 0.7)) {
+          this.damagePlayer(2, this.boss); s.hitT = 0.8;
+        }
+        if (s.t <= 0) this.sweeps.splice(i, 1);
+      }
+    }
     // 过渡阶段：全图持续暗紫裂隙雾霭微粒
     if (this.transitionActive) {
       if (Math.random() < dt * 22) {
@@ -2375,6 +2532,17 @@ const G = {
       // 两波全部结束：Boss恢复移动与技能
       if (remaining === 0 && this._finalBlowActive) this._finalBlowActive = false;
     }
+    // 兜底：终末裂隙爆破若因关卡切换/长时间无 end 状态而卡在 active，
+    // 会导致泰坦永久停止移动与施法（旧版真 bug）。这里加超时保险。
+    if (this._finalBlowActive) {
+      this._finalBlowGuard = (this._finalBlowGuard || 0) + dt;
+      if (this._finalBlowGuard > 20) {
+        this._finalBlowActive = false;
+        this._finalBlowGuard = 0;
+        this.fullRedWarn = null;
+        this.smallWarns = [];
+      }
+    } else this._finalBlowGuard = 0;
   },
 
   // 点到射线最近距离判定（射线自 (x,y) 沿角度 a 延伸；投影为负=在身后，不命中）
@@ -2416,6 +2584,15 @@ const G = {
     if (p.buffs.shield > 0) p.buffs.shield -= dt;
     if (p.buffs.power > 0) { p.buffs.power -= dt; if (p.buffs.power <= 0) p.buffs.powerStack = 0; }
     if (p.slow > 0) p.slow -= dt;
+    // 鼠标蓄力：蓄力期间停止普通射击、移速降低（原地压炮），松开时由 mouseup 统一发射
+    if (this.charge && this.charge.on) {
+      this.charge.t = Math.min(this.charge.max, this.charge.t + dt);
+      if (this.charge.t >= this.charge.max && !this._chargeFullShown) {
+        this._chargeFullShown = true;
+        this.banner('蓄力已满 · 松开左键发射贯穿炮！', 'small');
+      }
+    } else this._chargeFullShown = false;
+    const charging = !!(this.charge && this.charge.on);
 
     // 冲刺
     if (p.dash.active) {
@@ -2452,7 +2629,7 @@ const G = {
       const len = Math.hypot(mx, my);
       if (len > 0.05) {
         const nx = mx / len, ny = my / len;
-        const sp = p.speed * TILE * (p.slow > 0 ? 0.8 : 1) * dt;   // 减速仅降低20%，温和减益，不再强控玩家
+        const sp = p.speed * TILE * (p.slow > 0 ? 0.8 : 1) * (charging ? 0.55 : 1) * dt;   // 减速仅降低20%，温和减益，不再强控玩家；蓄力时压低移速
         this.moveEntity(p, nx * sp, ny * sp);
       }
     }
@@ -2475,8 +2652,8 @@ const G = {
         const na = Math.atan2(wy - p.cy, wx - p.cx);
         if (Math.abs(angleDiff(p.aim, na)) > 0.003 || this.input.mouseMoving) p.aim = na;
       }
-      // 鼠标移动判定（150ms内移动则视为持续攻击）
-      firing = this.pointer.active && (performance.now() - this.input.mouseMovedAt < 180);
+      // 鼠标移动判定（150ms内移动则视为持续攻击）；蓄力期间不开普通火
+      firing = !charging && this.pointer.active && (performance.now() - this.input.mouseMovedAt < 180);
     }
     // 炮塔：独立于车体，丝滑转向瞄准（射击方向）
     p.turret += angleDiff(p.turret, p.aim) * Math.min(1, dt * 14);
@@ -2518,6 +2695,18 @@ const G = {
           const steer = angleDiff(b.angle, ta);
           b.angle += clamp(steer, -0.09, 0.09);
           b.vx = Math.cos(b.angle) * b.speed; b.vy = Math.sin(b.angle) * b.speed;
+        }
+      }
+      // 迫击弹：持续朝落点修正航向（真正的抛物线式追踪），到达落点即引爆
+      if (b.mortar) {
+        if (b.tx != null) {
+          const dd = Math.hypot(b.tx - b.x, b.ty - b.y);
+          const ta = Math.atan2(b.ty - b.y, b.tx - b.x);
+          b.angle += clamp(angleDiff(b.angle, ta), -0.14, 0.14);
+          b.vx = Math.cos(b.angle) * b.speed; b.vy = Math.sin(b.angle) * b.speed;
+          b.x += b.vx * dt * TILE; b.y += b.vy * dt * TILE;
+          if (dd < TILE * 0.35) { this.mortarExplode(b); continue; }
+          continue;   // 空中飞行：不参与墙体/实体碰撞
         }
       }
       // 移动
@@ -2671,6 +2860,64 @@ const G = {
     }
     if (this.player && dist(b.x, b.y, this.player.cx, this.player.cy) < TILE * 2.5 && !this.player.dash.active) this.damagePlayer(3, b);
     b.alive = false;
+  },
+
+  // ---------- 新兵种弹体 ----------
+  // 星陨迫击坦：抛射迫击弹，落点爆炸（2点范围伤害）
+  enemyMortar(e, target, dmg) {
+    const b = new Bullet('enemy', e.cx, e.cy, Math.atan2(target.cy - e.cy, target.cx - e.cx), dmg,
+      { mortar: true, tx: target.cx, ty: target.cy, speed: 4.4, color: '#d9b25e', r: 6 });
+    b.shooter = e;
+    this.bullets.push(b);
+    this.ringFx(e.cx, e.cy, TILE * 0.6, '#d9b25e');
+  },
+  // 裂网织网者：抛射丝网弹，落点铺开黏着区
+  enemyNet(e, target) {
+    const b = new Bullet('enemy', e.cx, e.cy, Math.atan2(target.cy - e.cy, target.cx - e.cx), 0,
+      { mortar: true, net: true, tx: target.cx, ty: target.cy, speed: 3.8, color: '#b06bff', r: 8 });
+    b.shooter = e;
+    this.bullets.push(b);
+    this.ringFx(e.cx, e.cy, TILE * 0.6, '#b06bff');
+  },
+  // 迫击弹落地：爆炸或铺网
+  mortarExplode(b) {
+    b.alive = false;
+    if (b.net) {
+      this.hazards.push({ x: b.x, y: b.y, r: TILE * 1.7, t: 4, hitT: 0 });
+      this.ringFx(b.x, b.y, TILE * 1.7, '#b06bff');
+      for (let i = 0; i < 10; i++) {
+        const a = rand(0, TAU);
+        this.particles.push({ x: b.x, y: b.y, vx: Math.cos(a) * rand(1, 2.4), vy: Math.sin(a) * rand(1, 2.4), life: rand(0.3, 0.6), max: 0.6, color: '#d9a6ff', size: rand(1.5, 3), type: 'spark' });
+      }
+      return;
+    }
+    const R = TILE * 1.6;
+    this.explodeFx(b.x, b.y, R, '#ffcf6a');
+    this.shake = Math.max(this.shake, 5);
+    const p = this.player;
+    if (p && p.alive && !p.dash.active && dist(b.x, b.y, p.cx, p.cy) < R) this.damagePlayer(b.dmg || 2, b.shooter || b);
+    if (this.core && this.core.alive && dist(b.x, b.y, this.core.cx, this.core.cy) < R + this.core.w * 0.5) this.damageCore(1);
+    for (const a of this.allies) if (a.alive && dist(b.x, b.y, a.cx, a.cy) < R) a.hit(1);
+    const c = Math.floor(b.x / TILE), r = Math.floor(b.y / TILE);
+    for (let rr = -1; rr <= 1; rr++) for (let cc = -1; cc <= 1; cc++) {
+      if (this.map.at(c + cc, r + rr) === 1) this.map.destroyTile(c + cc, r + rr, true);
+    }
+  },
+
+  // 黏着区：踩到减速并持续受伤
+  updateHazards(dt) {
+    if (!this.hazards || !this.hazards.length) return;
+    const p = this.player;
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      h.t -= dt;
+      if (h.t <= 0) { this.hazards.splice(i, 1); continue; }
+      if (h.hitT > 0) h.hitT -= dt;
+      if (p && p.alive && dist(h.x, h.y, p.cx, p.cy) < h.r) {
+        p.slow = Math.max(p.slow || 0, 0.5);
+        if (h.hitT <= 0) { h.hitT = 0.9; this.damagePlayer(1, { type: 'hazard', cx: h.x, cy: h.y }); }
+      }
+    }
   },
 
   checkTaunt(b) {
@@ -2988,9 +3235,12 @@ const G = {
     // 终末预警圈
     if (this.fullRedWarn) this.drawFullWarn(ctx);
     if (this.smallWarns) for (const w of this.smallWarns) this.drawWarnCircle(ctx, w.x, w.y, TILE * 1.6);
-    // 爆炸闪光：随时间淡出的全屏白/红爆闪
+    // 黏着区 / 星陨雨 / 轨道扫射 / 引力场 / 蓄力环
+    this.drawHazards(ctx);
+    this.drawTitanFields(ctx);
+    this.drawChargeRing(ctx);
+    // 爆炸闪光：随时间淡出的全屏白/红爆闪（衰减在 update 中按 dt 处理，绘制阶段只读，避免 drawWorld 内引用未定义的 dt 抛错卡死主循环）
     if (this.flashFx > 0.01) {
-      this.flashFx -= dt * 0.9;
       ctx.fillStyle = 'rgba(255,240,220,' + Math.min(0.85, this.flashFx * 0.1).toFixed(3) + ')';
       ctx.fillRect(0, 0, this.W, this.H);
     }
@@ -3248,6 +3498,109 @@ const G = {
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
     ctx.fillStyle = 'rgba(255,77,109,.15)';
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.restore();
+  },
+
+  // ---------- 新机制绘制 ----------
+  drawHazards(ctx) {
+    if (!this.hazards || !this.hazards.length) return;
+    for (const h of this.hazards) {
+      ctx.save();
+      const a = Math.min(1, h.t / 0.8);
+      ctx.globalAlpha = 0.34 * a;
+      ctx.fillStyle = '#7a3ce8';
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.85 * a;
+      ctx.strokeStyle = '#c08bff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.stroke();
+      // 蛛网状丝线
+      ctx.globalAlpha = 0.5 * a;
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 8; i++) {
+        const ang = i / 8 * TAU + h.t * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(h.x, h.y);
+        ctx.lineTo(h.x + Math.cos(ang) * h.r, h.y + Math.sin(ang) * h.r);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  },
+
+  drawTitanFields(ctx) {
+    const t = performance.now() * 0.001;
+    // 星陨雨落点预警
+    if (this.meteors && this.meteors.length) {
+      for (const m of this.meteors) {
+        const k = clamp(1 - m.t / 2.6, 0, 1);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,150,80,.9)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(m.x, m.y, TILE * 1.6 * (0.4 + 0.6 * k), 0, TAU); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,120,60,.14)';
+        ctx.beginPath(); ctx.arc(m.x, m.y, TILE * 1.6, 0, TAU); ctx.fill();
+        // 下坠的陨星本体
+        const fall = clamp(m.t / 2.6, 0, 1);
+        ctx.fillStyle = 'rgba(255,190,120,.95)';
+        ctx.beginPath(); ctx.arc(m.x, m.y - fall * TILE * 8, 7, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+    }
+    // 引力场
+    if (this.gravityField) {
+      const g = this.gravityField;
+      ctx.save();
+      ctx.globalAlpha = 0.10 + 0.05 * Math.sin(t * 6);
+      ctx.fillStyle = '#c74bff';
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = '#e0a6ff'; ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const rr = g.r * ((t * 0.7 + i / 3) % 1);
+        ctx.beginPath(); ctx.arc(g.x, g.y, rr, 0, TAU); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 轨道扫射光束
+    if (this.sweeps && this.sweeps.length) {
+      for (const s of this.sweeps) {
+        const len = Math.hypot(this.map.cols * TILE, this.map.rows * TILE) * 1.2;
+        ctx.save();
+        ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 18);
+        ctx.strokeStyle = '#ff5a7a'; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x + Math.cos(s.a) * len, s.y + Math.sin(s.a) * len);
+        ctx.stroke();
+        ctx.globalAlpha = 0.95; ctx.strokeStyle = '#ffd6e0'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x + Math.cos(s.a) * len, s.y + Math.sin(s.a) * len);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  },
+
+  // 鼠标蓄力环：按住左键蓄力时围绕玩家的进度环
+  drawChargeRing(ctx) {
+    const c = this.charge;
+    if (!c || !c.on) return;
+    const p = this.player;
+    if (!p || !p.alive) return;
+    const k = clamp(c.t / c.max, 0, 1);
+    ctx.save();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(140,220,255,.25)';
+    ctx.beginPath(); ctx.arc(p.cx, p.cy, TILE * 1.5, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = k >= 1 ? '#ffffff' : '#7ff0ff';
+    ctx.beginPath();
+    ctx.arc(p.cx, p.cy, TILE * 1.5, -Math.PI / 2, -Math.PI / 2 + TAU * k);
+    ctx.stroke();
+    // 准星方向射线
+    ctx.globalAlpha = 0.35 + 0.35 * k;
+    ctx.strokeStyle = '#9be7ff'; ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.moveTo(p.cx, p.cy);
+    ctx.lineTo(p.cx + Math.cos(p.aim) * TILE * 12, p.cy + Math.sin(p.aim) * TILE * 12);
+    ctx.stroke();
     ctx.restore();
   },
 
@@ -3627,6 +3980,96 @@ const G = {
         ctx.fillStyle = 'rgba(255,120,60,' + (0.6 + 0.4 * Math.sin(t * 0.03)) + ')'; ctx.fillRect(-s*0.60,-s*0.06,s*0.10,s*0.12);
         break;
       }
+      case 'mortar': {
+        // 星陨迫击坦：矮胖底盘 + 上扬迫击炮管 + 折叠支架
+        ctx.fillStyle = dark(col);
+        ctx.beginPath(); ctx.moveTo(-s*0.48,-s*0.20); ctx.lineTo(-s*0.32,-s*0.40); ctx.lineTo(s*0.34,-s*0.40); ctx.lineTo(s*0.46,-s*0.18); ctx.lineTo(s*0.46,s*0.34); ctx.lineTo(-s*0.48,s*0.34); ctx.closePath(); ctx.fill();
+        const gm = ctx.createLinearGradient(0,-s*0.4,0,s*0.4);
+        gm.addColorStop(0,col); gm.addColorStop(0.55,'#3a2c12'); gm.addColorStop(1,col);
+        ctx.fillStyle = gm;
+        ctx.beginPath(); ctx.moveTo(-s*0.42,-s*0.16); ctx.lineTo(-s*0.28,-s*0.34); ctx.lineTo(s*0.30,-s*0.34); ctx.lineTo(s*0.40,-s*0.14); ctx.lineTo(s*0.40,s*0.28); ctx.lineTo(-s*0.42,s*0.28); ctx.closePath(); ctx.fill();
+        // 迫击炮管（斜指右上）
+        ctx.save(); ctx.rotate(-0.55);
+        ctx.fillStyle = '#20242c'; ctx.fillRect(-s*0.05,-s*0.62,s*0.16,s*0.52);
+        ctx.fillStyle = col; ctx.fillRect(-s*0.05,-s*0.62,s*0.16,s*0.08);
+        ctx.fillStyle = 'rgba(255,190,110,.9)'; ctx.beginPath(); ctx.arc(s*0.03,-s*0.60,s*0.06,0,TAU); ctx.fill();
+        ctx.restore();
+        // 履带
+        ctx.fillStyle = '#141310';
+        ctx.fillRect(-s*0.46,s*0.30,s*0.90,s*0.12);
+        ctx.fillStyle = col;
+        for (let i = 0; i < 5; i++) ctx.fillRect(-s*0.42 + i*s*0.18, s*0.33, s*0.10, s*0.06);
+        break;
+      }
+      case 'lancer': {
+        // 折跃穿刺者：细长狙击体 + 双叉炮架 + 青色能量节
+        ctx.fillStyle = dark(col);
+        ctx.beginPath(); ctx.moveTo(-s*0.5,-s*0.26); ctx.lineTo(s*0.20,-s*0.30); ctx.lineTo(s*0.30,0); ctx.lineTo(s*0.20,s*0.30); ctx.lineTo(-s*0.5,s*0.26); ctx.closePath(); ctx.fill();
+        const gl = ctx.createLinearGradient(0,-s*0.3,0,s*0.3);
+        gl.addColorStop(0,col); gl.addColorStop(0.5,'#0d2a26'); gl.addColorStop(1,col);
+        ctx.fillStyle = gl;
+        ctx.beginPath(); ctx.moveTo(-s*0.44,-s*0.20); ctx.lineTo(s*0.16,-s*0.24); ctx.lineTo(s*0.24,0); ctx.lineTo(s*0.16,s*0.24); ctx.lineTo(-s*0.44,s*0.20); ctx.closePath(); ctx.fill();
+        // 双叉炮架
+        ctx.fillStyle = '#101c1a';
+        ctx.fillRect(s*0.16,-s*0.22,s*0.40,s*0.09);
+        ctx.fillRect(s*0.16,s*0.13,s*0.40,s*0.09);
+        ctx.fillStyle = col;
+        ctx.fillRect(s*0.16,-s*0.22,s*0.40,s*0.03);
+        ctx.fillRect(s*0.16,s*0.13,s*0.40,s*0.03);
+        // 充能：架设时炮口发亮
+        const chg = e.state === 'charging' ? (1 - Math.max(0, e.stateTimer) / 2) : 0;
+        ctx.fillStyle = 'rgba(120,255,230,' + (0.25 + 0.75 * chg) + ')';
+        ctx.shadowColor = col; ctx.shadowBlur = 10 + 18 * chg;
+        ctx.beginPath(); ctx.arc(s*0.56,-s*0.175,s*0.05 + chg * s*0.05,0,TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(s*0.56,s*0.175,s*0.05 + chg * s*0.05,0,TAU); ctx.fill();
+        ctx.shadowBlur = 0;
+        break;
+      }
+      case 'weaver': {
+        // 裂网织网者：六足节肢 + 中央丝囊 + 环形织网
+        ctx.strokeStyle = dark(col); ctx.lineWidth = 3; ctx.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          const a = i / 6 * TAU + performance.now() * 0.001;
+          ctx.beginPath(); ctx.moveTo(0,0);
+          ctx.lineTo(Math.cos(a) * s * 0.52, Math.sin(a) * s * 0.52);
+          ctx.stroke();
+        }
+        ctx.lineCap = 'butt';
+        ctx.fillStyle = dark(col);
+        ctx.beginPath(); ctx.arc(0,0,s*0.34,0,TAU); ctx.fill();
+        const gw = ctx.createRadialGradient(0,0,0,0,0,s*0.30);
+        gw.addColorStop(0,'#e8d9ff'); gw.addColorStop(0.5,col); gw.addColorStop(1,'#2a1240');
+        ctx.fillStyle = gw;
+        ctx.beginPath(); ctx.arc(0,0,s*0.28,0,TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(200,160,255,.75)'; ctx.lineWidth = 1.5;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath(); ctx.arc(0,0,s*(0.12 + i*0.08),0,TAU); ctx.stroke();
+        }
+        ctx.fillStyle = '#f2e6ff'; ctx.beginPath(); ctx.arc(0,0,s*0.07,0,TAU); ctx.fill();
+        break;
+      }
+      case 'beacon': {
+        // 裂隙信标：三角基座 + 悬浮裂隙核心 + 旋转光环
+        const t2 = performance.now();
+        ctx.fillStyle = dark(col);
+        ctx.beginPath(); ctx.moveTo(-s*0.44,s*0.42); ctx.lineTo(0,s*0.10); ctx.lineTo(s*0.44,s*0.42); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#1a1236';
+        ctx.beginPath(); ctx.moveTo(-s*0.34,s*0.38); ctx.lineTo(0,s*0.14); ctx.lineTo(s*0.34,s*0.38); ctx.closePath(); ctx.fill();
+        // 悬浮核心
+        const fy = -s*0.16 + Math.sin(t2 * 0.003) * s*0.05;
+        ctx.fillStyle = 'rgba(140,110,255,' + (0.35 + 0.25 * Math.sin(t2 * 0.004)) + ')';
+        ctx.beginPath(); ctx.arc(0,fy,s*0.24,0,TAU); ctx.fill();
+        ctx.fillStyle = '#e9e2ff'; ctx.shadowColor = col; ctx.shadowBlur = 18;
+        ctx.beginPath(); ctx.arc(0,fy,s*0.09,0,TAU); ctx.fill(); ctx.shadowBlur = 0;
+        // 旋转光环
+        ctx.strokeStyle = 'rgba(180,150,255,.8)'; ctx.lineWidth = 2;
+        ctx.save(); ctx.translate(0,fy); ctx.rotate(t2*0.0016);
+        ctx.beginPath(); ctx.ellipse(0,0,s*0.32,s*0.12,0,0,TAU); ctx.stroke();
+        ctx.rotate(Math.PI/2);
+        ctx.beginPath(); ctx.ellipse(0,0,s*0.32,s*0.12,0,0,TAU); ctx.stroke();
+        ctx.restore();
+        break;
+      }
       default: {
         // 兜底：标准方块（不应触发）
         ctx.fillStyle = dark(col); ctx.fillRect(-s*0.42,-s*0.42,s*0.84,s*0.84);
@@ -3872,9 +4315,22 @@ const G = {
       this.pointer.active = true;
       this.input.mouseMovedAt = performance.now();
     });
-    this.canvas.addEventListener('mousedown', () => { this.pointer.active = true; });
-    window.addEventListener('mouseup', () => { this.pointer.active = false; });
-    window.addEventListener('blur', () => { this.pointer.active = false; this.keys = {}; });
+    this.canvas.addEventListener('mousedown', () => {
+      this.pointer.active = true;
+      // 鼠标蓄力炮：按住左键开始蓄力（松开发射贯穿炮）
+      if (!this.touchMode && this.state === 'playing' && !this.paused) {
+        this.charge.on = true; this.charge.t = 0;
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      if (this.charge && this.charge.on) {
+        const t = this.charge.t;
+        this.charge.on = false; this.charge.t = 0;
+        if (t >= 0.5 && this.state === 'playing' && !this.paused) this.fireChargeShot(t);
+      }
+      this.pointer.active = false;
+    });
+    window.addEventListener('blur', () => { this.pointer.active = false; this.keys = {}; if (this.charge) this.charge.on = false; });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'playing' && !this.paused) this.togglePause();
     });

@@ -32,6 +32,10 @@ const ENEMY_TYPES = {
   charger:   { name: '陨星冲锋者',   hp: 1,  speed: 2.0, size: 1.0, color: '#ff4d4d', kind: 'base', desc: '出场即锁定玩家冲撞，速度极快，撞击自爆造成3点伤害，不会开火。' },
   shifter:   { name: '裂隙穿梭者',   hp: 3,  speed: 1.0, size: 1.05, color: '#b388ff', kind: 'base', desc: '每隔7秒获得一次穿墙能力，可无视障碍穿行一次。' },
   bomber:    { name: '焚毁轰炸坦',   hp: 2,  speed: 0.5, size: 1.1, color: '#ffb347', kind: 'base', desc: '发射会闪烁的慢速燃烧弹，命中实体或障碍后爆炸，造成范围伤害。' },
+  mortar:    { name: '星陨迫击坦',   hp: 3,  speed: 0.45, size: 1.15, color: '#d9b25e', kind: 'base', desc: '超远距离抛射星陨迫击弹，弹道从空中落下、无视掩体，落点爆炸造成2点范围伤害。移动极慢，看到落点圈要立刻走开。' },
+  lancer:    { name: '折跃穿刺者',   hp: 4,  speed: 0.7, size: 1.1, color: '#3fe3c8', kind: 'base', desc: '停驻架设2秒蓄力，发射高速穿甲弹（2点伤害、可穿透任何障碍）。蓄力期间炮口发亮，是它最脆弱也最危险的时刻。' },
+  weaver:    { name: '裂网织网者',   hp: 3,  speed: 0.75, size: 1.05, color: '#b06bff', kind: 'base', desc: '抛射裂隙丝网，落点铺开一片黏着区：踩进去会持续减速并受到1点伤害，4秒后自行消散。' },
+  beacon:    { name: '裂隙信标',     hp: 4,  speed: 0,   size: 1.25, color: '#7a5cff', kind: 'base', desc: '不动的召唤装置，每8秒从裂隙里拉出2个碎岩步兵。自身不攻击，但放着不管会不断增兵，必须优先打掉。' },
   overseer:  { name: '集群督军',     hp: 300, speed: 0.7, size: 1.6, color: '#ff8ecb', kind: 'boss', boss: true, desc: '前线精英小Boss。会召唤援军，近距离释放重力震荡脉冲。' },
   phantom:   { name: '裂境泰坦-次元先锋', hp: 300, speed: 0.85, size: 1.5, color: '#8a7bff', kind: 'boss', boss: true, desc: '机动骚扰型小Boss。瞬移牵制，扇形穿甲弹幕齐射。' },
   raider:    { name: '奔袭泰坦-四重冲锤', hp: 300, speed: 1.5, size: 1.8, color: '#ff7a3c', kind: 'boss', boss: true, desc: '机动冲撞型小Boss。移速极高，八向主炮齐射，绝招四重连环冲：连续四次高速冲撞碾碎沿途障碍并造成爆炸伤害。' },
@@ -39,7 +43,7 @@ const ENEMY_TYPES = {
 };
 
 // —— 敌人图鉴顺序 ——
-const ENEMY_ORDER = ['grunt','heavy','sniper','charger','shifter','bomber','overseer','phantom','raider','titan'];
+const ENEMY_ORDER = ['grunt','heavy','sniper','charger','shifter','bomber','mortar','lancer','weaver','beacon','overseer','phantom','raider','titan'];
 
 // —— 技能定义 ——
 const SKILLS = {
@@ -83,7 +87,8 @@ const TAUNTS = ['打不到气不气😅','菜就多练😂','就这就这😏','
 // —— 技能释放前小字播报用名称 ——
 const SKILL_DISPLAY = { summon: '邪恶聚集', doom: '末日反扑', pulse: '重力震荡脉冲', blink: '裂隙穿梭波', barrage: '穿甲弹幕齐射',
   wall: '召唤墙体', charge: '红预警冲撞', volley: '定向连射', scatter: '八向激光', gblow: '巨型裂隙爆破', fblow: '终末裂隙爆破',
-  warp: '裂隙跃迁', chain: '四重连环冲', chainfinish: '四重冲锤·补射爆炸弹', fury: '裂隙狂冲' };
+  warp: '裂隙跃迁', chain: '四重连环冲', chainfinish: '四重冲锤·补射爆炸弹', fury: '裂隙狂冲',
+  gravity: '虚空引力场', meteor: '星陨雨', sweep: '轨道撕裂光束', crossfire: '裂隙十字炮', chargeLance: '折跃穿刺', net: '裂隙丝网' };
 
 // —— 逐关数据 ——
 const LEVELS = {
@@ -91,9 +96,11 @@ const LEVELS = {
     id: 1, name: '小行星前哨', goal: '保护星核存活', core: true, coreHp: 5, music: '12.mp3',
     spawnPoints: 1, big: false,
     waves: [
-      { list: ['grunt','grunt'], flag: false },
-      { list: ['grunt','grunt','grunt'], flag: true },   // 旗帜：大量敌军即将到达战场！
-      { list: ['heavy','heavy','heavy','grunt','grunt'], flag: true, announce: 'heavy' }  // 旗帜后重铠壁垒坦现身
+      { list: ['grunt','grunt'], flag: false },                                          // 侦察兵试手
+      { list: ['grunt','grunt','grunt','grunt'], flag: false },                          // 小队渗透
+      { list: ['grunt','grunt','heavy','heavy','heavy'], flag: true, announce: 'heavy' }, // 旗帜：重铠壁垒坦现身
+      { list: ['heavy','heavy','grunt','grunt','grunt','grunt'], flag: false },          // 混编推进
+      { list: ['heavy','heavy','heavy','grunt','grunt','grunt','mortar'], flag: true, announce: 'mortar' }  // 收尾：星陨迫击坦压阵
     ]
   },
   2: {
@@ -101,8 +108,11 @@ const LEVELS = {
     spawnPoints: 2, big: false,
     waves: [
       { list: ['grunt','grunt','heavy','heavy','heavy','bomber'], flag: false, announce: 'bomber' },
-      { list: ['shifter','shifter','grunt','grunt','grunt'], flag: false, announce: 'shifter' },
-      { list: ['shifter','shifter','shifter','shifter','grunt','grunt','heavy','heavy','heavy'], flag: true, announce: 'shifter' }  // 旗帜
+      { list: ['shifter','shifter','grunt','grunt','grunt','heavy'], flag: false, announce: 'shifter' },   // 裂隙穿梭者登场
+      { list: ['heavy','heavy','heavy','heavy','bomber','bomber','bomber'], flag: false },                  // 燃烧弹压制
+      { list: ['shifter','shifter','shifter','shifter','grunt','grunt','grunt','grunt'], flag: true },      // 旗帜：穿墙渗透
+      { list: ['sniper','sniper','heavy','heavy','heavy','heavy','bomber','bomber'], flag: false, announce: 'sniper' },  // 星轨狙击者
+      { list: ['weaver','weaver','shifter','shifter','shifter','heavy','heavy','heavy','grunt','grunt'], flag: true, announce: 'weaver' }  // 旗帜：裂网织网者
     ]
   },
   3: {
@@ -110,9 +120,12 @@ const LEVELS = {
     spawnPoints: 4, big: false, coreCenter: true,  // 星核居中，产生点位于东西南北四面
     waves: [
       { list: ['heavy','heavy','heavy','sniper','bomber','bomber','bomber'], flag: false, announce: 'sniper' },
-      { list: ['charger','charger','sniper','sniper'], flag: false, announce: 'charger' },
-      { list: ['sniper','sniper','sniper','sniper','heavy','heavy','heavy','heavy'], flag: false, starQuake: true },  // 星震脉冲事件
-      { list: ['phantom','shifter','shifter','shifter','shifter','bomber','bomber','bomber','bomber'], flag: true, announce: 'phantom' }  // 旗帜：次元先锋现身
+      { list: ['charger','charger','charger','sniper','sniper','heavy','heavy'], flag: false, announce: 'charger' },   // 陨星冲锋者
+      { list: ['sniper','sniper','sniper','sniper','heavy','heavy','heavy','heavy','bomber','bomber'], flag: false, starQuake: true },  // 星震脉冲事件
+      { list: ['shifter','shifter','shifter','shifter','charger','charger','charger','heavy','heavy'], flag: false },                    // 多线穿插
+      { list: ['mortar','mortar','bomber','bomber','bomber','heavy','heavy','heavy','heavy','heavy'], flag: true, announce: 'mortar' }, // 旗帜：迫击轰炸
+      { list: ['beacon','lancer','lancer','sniper','sniper','sniper','heavy','heavy','heavy','heavy'], flag: false, announce: 'beacon' },// 裂隙信标 + 穿刺者
+      { list: ['phantom','lancer','weaver','weaver','shifter','shifter','shifter','bomber','bomber','bomber','charger','charger'], flag: true, announce: 'phantom' }  // 旗帜：次元先锋压轴
     ]
   },
   4: {
