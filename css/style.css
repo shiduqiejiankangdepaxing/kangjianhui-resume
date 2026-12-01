@@ -1524,7 +1524,7 @@ a, button{transition: color .22s var(--ease), border-color .22s var(--ease), bac
 .exp-cert-link{font-size: 10px; letter-spacing: .1em; border-bottom: 1px solid currentColor; padding-bottom: 2px}
 
 /* ---------- 项目 ---------- */
-.project-grid{gap: 0; border-top: 1px solid var(--line-2); margin-top: 0}
+.project-grid{gap: 0 clamp(20px, 3vw, 48px); border-top: 1px solid var(--line-2); margin-top: 0}
 .project-card{border: 0; border-bottom: 1px solid var(--line); background: none; overflow: visible}
 .project-card:hover{border-color: var(--line-2); transform: none}
 .project-media{background: var(--img-bg); border-bottom: 0}
