@@ -39,7 +39,7 @@ const ENEMY_TYPES = {
   splitter:  { name: '分裂孢子',     hp: 4,  speed: 0.5, size: 1.2,  color: '#9be56f', kind: 'base', desc: '缓慢蠕动的孢子囊，被击毁后会分裂成 2 个碎岩步兵。打之前先想好清场顺序。' },
   halo:      { name: '虚空光环使',   hp: 3,  speed: 0.8, size: 1.1,  color: '#ffd166', kind: 'base', desc: '悬浮在敌群中，为 3 格内的友军提供 1 点伤害减免（自身不享受）。不先点掉它，其他敌人会异常耐揍。' },
   ripper:    { name: '回旋刃者',     hp: 2,  speed: 0.9, size: 1.05, color: '#66d9ff', kind: 'base', desc: '发射会折返的回旋刃：去程命中造成伤害，没打中会在末端折回来再扫一次。走位别只躲一个方向。' },
-  sieger:    { name: '星核屠夫',     hp: 6,  speed: 0.45, size: 1.25, color: '#ff6b6b', kind: 'base', desc: '完全无视玩家，直扑星核的主攻单位。撞上星核会造成 4 点核心伤害后自毁，必须拦在星核之前。' },
+  sieger:    { name: '星核屠夫',     hp: 8,  speed: 0.55, size: 1.25, color: '#ff6b6b', kind: 'base', desc: '完全无视玩家，直扑星核的主攻单位。入场有低沉重装推进声，靠近目标 3 格会提速冲刺、钻头火花四溅；撞上星核造成 4 点核心伤害后自毁，必须拦在星核之前。' },
   overseer:  { name: '集群督军',     hp: 300, speed: 0.7, size: 1.6, color: '#ff8ecb', kind: 'boss', boss: true, desc: '前线精英小Boss。会召唤援军，近距离释放重力震荡脉冲。' },
   phantom:   { name: '裂境泰坦-次元先锋', hp: 300, speed: 0.85, size: 1.5, color: '#8a7bff', kind: 'boss', boss: true, desc: '机动骚扰型小Boss。瞬移牵制，扇形穿甲弹幕齐射。' },
   raider:    { name: '奔袭泰坦-四重冲锤', hp: 300, speed: 1.5, size: 1.8, color: '#ff7a3c', kind: 'boss', boss: true, desc: '机动冲撞型小Boss。移速极高，八向主炮齐射，绝招四重连环冲：连续四次高速冲撞碾碎沿途障碍并造成爆炸伤害。' },

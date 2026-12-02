@@ -486,23 +486,63 @@ function siegerUpdate(e, dt, g) {
   const p = g.player;
   // 有星核就只扑星核；没有星核的关卡（4/5/6）才转为强攻玩家
   const target = core || ((p && p.alive) ? p : null);
-  if (target) {
-    if (e.randomDir <= 0) e.facePoint(target.cx, target.cy);
-    e.updateAim(dt);
-    e.step(dt);
-    if (core && Math.hypot(core.cx - e.cx, core.cy - e.cy) < TILE * 1.1) {
-      g.damageCore(4);                       // 撞上星核：4 点核心伤害（普通兵的两倍压力）
-      g.explodeFx(e.cx, e.cy, TILE * 1.4, '#ff6b6b');
-      g.shake = Math.max(g.shake, 10);
-      g.banner('星核屠夫自爆撞击星核！', 'small danger');
-      e.die();
-      return;
+  // 入场低吼：让玩家"听见"它来了（旧版它一声不响，像在发呆）
+  if (!e._roared) { e._roared = true; AudioMgr.sfx('sieger'); g.banner('⚠ 星核屠夫启动：它只会冲向目标！', 'small danger'); }
+  if (!target) { e.updateAim(dt); e.step(dt); return; }
+
+  const d = Math.hypot(target.cx - e.cx, target.cy - e.cy);
+  // 靠近目标 3 格内进入冲刺：速度翻倍并留下钻头火线；5 格内钻头可破墙直取目标
+  e.charging = d < TILE * 3;
+  e.canPhase = d < TILE * 5;
+  if (e.charging) e.speed = 1.05; else e.speed = 0.55;
+  if (e.canPhase) {
+    // 钻穿挡路的陨石/钢铁（视觉上也解释了它为什么"直线突进"）
+    const cc = Math.floor(e.cx / TILE), rr = Math.floor(e.cy / TILE);
+    if (g.map.at(cc, rr) === 1 || g.map.at(cc, rr) === 2) g.map.destroyTile(cc, rr, true);
+  }
+  if (e.randomDir <= 0) e.facePoint(target.cx, target.cy);
+  e.updateAim(dt);
+  e.step(dt);
+
+  // 钻头火花 + 履带尘土：移动时持续可见，不再是"沉默的一坨"
+  if (Math.random() < dt * 26) {
+    g.particles.push({
+      x: e.cx + Math.cos(e.aim) * e.w * 0.42 + rand(-3, 3),
+      y: e.cy + Math.sin(e.aim) * e.h * 0.42 + rand(-3, 3),
+      vx: Math.cos(e.aim) * rand(1, 3) + rand(-1, 1), vy: Math.sin(e.aim) * rand(1, 3) + rand(-1, 1),
+      life: rand(0.18, 0.36), max: 0.36, color: Math.random() < 0.5 ? '#ffd166' : '#ff8a6a',
+      size: rand(1.4, 2.8), type: 'spark'
+    });
+  }
+  if (Math.random() < dt * 8) g.particles.push({
+    x: e.cx - Math.cos(e.aim) * e.w * 0.4, y: e.cy - Math.sin(e.aim) * e.h * 0.4,
+    vx: rand(-0.6, 0.6), vy: rand(-0.6, 0.6), life: rand(0.4, 0.8), max: 0.8,
+    color: 'rgba(200,180,160,.5)', size: rand(3, 5), type: 'debris', grav: 0.02
+  });
+  // 逼近警告 + 钻头声（限频，避免刷屏）
+  e._warnT = (e._warnT || 0) - dt;
+  if (e._warnT <= 0) {
+    e._warnT = 3.2;
+    if (d < TILE * 8) {
+      AudioMgr.sfx('drill');
+      if (core) g.banner('星核屠夫正在逼近星核！', 'small danger');
+      e.taunt = ['星核归我们了', '让开', '别挡道'][Math.random() * 3 | 0];
+      e.tauntTimer = 1.4;
     }
-    if (!core && p && p.alive && g.collide(e, p)) {
-      g.damagePlayer(3, e);
-      e.die();
-      return;
-    }
+  }
+
+  if (core && Math.hypot(core.cx - e.cx, core.cy - e.cy) < TILE * 1.1) {
+    g.damageCore(4);                       // 撞上星核：4 点核心伤害（普通兵的两倍压力）
+    g.explodeFx(e.cx, e.cy, TILE * 1.4, '#ff6b6b');
+    g.shake = Math.max(g.shake, 10);
+    g.banner('星核屠夫自爆撞击星核！', 'small danger');
+    e.die();
+    return;
+  }
+  if (!core && p && p.alive && g.collide(e, p)) {
+    g.damagePlayer(3, e);
+    g.shovePlayer(p, p.cx - e.cx, p.cy - e.cy, TILE * 3.2, 0.3, '星核屠夫');
+    e.die();
   }
 }
 

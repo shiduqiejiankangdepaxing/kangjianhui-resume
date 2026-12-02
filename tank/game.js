@@ -115,6 +115,8 @@ const AudioMgr = {
       case 'heal':    tone('sine', 660, 1320, 0.18, 0.10); tone('sine', 880, 1760, 0.16, 0.06, 0.08); break;  // 纳米修复
       case 'shield':  burst(0.25, 0.12, 2600); tone('sine', 400, 900, 0.30, 0.10); break;                     // 星盾展开
       case 'warp':    burst(0.12, 0.10, 2000); tone('sine', 200, 900, 0.25, 0.12); tone('sine', 320, 1300, 0.2, 0.06, 0.05); break; // 泰坦瞬移
+case 'sieger':  tone('sawtooth', 70, 44, 0.9, 0.16); burst(0.5, 0.16, 420); break;                    // 星核屠夫：低沉重型推进
+case 'drill':   burst(0.09, 0.07, 3400); tone('square', 180, 120, 0.08, 0.05); break;                 // 钻头摩擦
     }
   }
 };
