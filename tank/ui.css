@@ -424,9 +424,14 @@ body[data-menu-stage="2"] .screen--menu{
 #touch-ui{position:absolute;inset:0;pointer-events:none;display:none;z-index:9;touch-action:none;}
 #touch-ui.on{display:block;}
 /* 动态摇杆：左右半屏即触控区，拇指落在哪摇杆就出现在哪 */
-.touch-zone{position:absolute;top:0;bottom:0;width:50%;pointer-events:auto;z-index:1;touch-action:none;}
+/* 默认不接管触摸：只有战斗中（#touch-ui.live）才吃事件，菜单/暂停时让页面正常滑动 */
+.touch-zone{position:absolute;top:0;bottom:0;width:50%;pointer-events:none;z-index:1;touch-action:none;}
+#touch-ui.live .touch-zone{pointer-events:auto;}
 .touch-zone.zone-left{left:0;}
 .touch-zone.zone-right{right:0;}
+#touch-ui:not(.live) .joy,
+#touch-ui:not(.live) #t-skillbar,
+#touch-ui:not(.live) #t-charge{display:none;}
 .joy{position:absolute;width:140px;height:140px;border-radius:50%;pointer-events:none;background:rgba(3,12,20,.28);z-index:2;opacity:.62;transition:opacity .12s ease;}
 .joy.is-active{opacity:1;background:rgba(3,12,20,.44);}
 .joy .base{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(127,213,236,.34);box-shadow:inset 0 0 26px rgba(68,217,255,.06);}

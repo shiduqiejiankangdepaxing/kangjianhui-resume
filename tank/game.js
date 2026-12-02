@@ -572,6 +572,7 @@ const G = {
       try { document.body.dataset.menuStage = String(st); } catch (e) {}
     }
     if (this.updateOrientationGate) this.updateOrientationGate();
+    if (this.updateTouchLive) { this._touchLive = null; this.updateTouchLive(); }
   },
   updateMenuStats() {
     const st = this.bgStage();
@@ -2521,10 +2522,29 @@ const G = {
     if (vig) { vig.style.animation = 'none'; void vig.offsetWidth; vig.style.animation = 'titanVig 1.6s ease-out both'; }
   },
   // 基础兵种首次出现：暂停游戏并弹出播报，玩家确认后继续
+  // 触控层只在"真正在战斗且未暂停"时接管触摸：
+  // 菜单/暂停/结算界面绝不能让左右半屏摇杆区吃掉滑动事件（旧版会导致主菜单滑不动）
+  updateTouchLive() {
+    if (!this.touchMode) return;
+    const live = this.state === 'playing' && !this.paused;
+    if (live === this._touchLive) return;
+    this._touchLive = live;
+    const ui = document.getElementById('touch-ui');
+    if (!ui) return;
+    ui.classList.toggle('live', live);
+    if (!live) {
+      // 关掉摇杆时清空输入，避免残留方向导致角色自己跑
+      this.touch.move = { active: false, id: null, dx: 0, dy: 0 };
+      this.touch.shoot = { active: false, id: null, dx: 0, dy: 0 };
+      if (this.charge) { this.charge.on = false; this.charge.t = 0; }
+    }
+  },
+
   pauseForNewEnemy(type) {
     const d = ENEMY_TYPES[type];
     AudioMgr.sfx('alert');
     this.paused = true;
+    this.updateTouchLive();
     document.getElementById('newenemy-title').textContent = '！' + d.name + '出现了！';
     document.getElementById('newenemy-desc').textContent = d.desc;
     document.getElementById('screen-newenemy').classList.remove('hidden');
@@ -2541,6 +2561,7 @@ const G = {
     const ne = document.getElementById('screen-newenemy');
     if (ne && !ne.classList.contains('hidden')) return;
     this.paused = !this.paused;
+    this.updateTouchLive();
     const el = document.getElementById('pause-overlay');
     if (this.paused) { AudioMgr.pause(); if (el) el.classList.remove('hidden'); }
     else { AudioMgr.resume(); if (el) el.classList.add('hidden'); }
@@ -2548,6 +2569,7 @@ const G = {
   hidePauseOverlay() {
     const el = document.getElementById('pause-overlay');
     if (el) el.classList.add('hidden');
+    if (this.updateTouchLive) { this._touchLive = null; this.updateTouchLive(); }
   },
 
   // ---------- 主循环 ----------
@@ -2600,6 +2622,8 @@ const G = {
     // HUD 改为 ~12Hz 刷新（原来是每帧重建 innerHTML，是手机端最大的 CPU 热点之一）
     this.hudT = (this.hudT || 0) + dt;
     if (this.hudT >= 0.08) { this.hudT = 0; this.updateHUD(); }
+    // 触控层开关自愈：每帧按 state/paused 校正一次（内部有变化才动 DOM）
+    this.updateTouchLive();
   },
 
   updateWave(dt) {
@@ -4828,6 +4852,7 @@ const G = {
     document.getElementById('newenemy-confirm').addEventListener('click', () => {
       document.getElementById('screen-newenemy').classList.add('hidden');
       this.paused = false;
+      this._touchLive = null; this.updateTouchLive();
     });
     // 暂停：HUD按钮 / 遮罩内继续 / 返回主菜单
     document.getElementById('hud-pause').addEventListener('click', () => this.togglePause());
