@@ -4785,19 +4785,28 @@ const G = {
 
     // —— 横屏引导 ——
     const rhSkip = document.getElementById('rh-skip');
-    if (rhSkip) rhSkip.addEventListener('click', () => { this._rotateSkip = true; this.updateOrientationGate(); });
+    if (rhSkip) rhSkip.addEventListener('click', () => {
+      this._rotateSkip = true;
+      // 记住用户选择：以后不再弹横屏提示（想恢复可清 localStorage 的存档）
+      try { Save.data.rotateSkip = true; Save.save(); } catch (e) {}
+      this.updateOrientationGate();
+    });
     this.updateOrientationGate();
     window.addEventListener('orientationchange', () => { setTimeout(() => { this.resize(); this.updateOrientationGate(); }, 260); });
     window.addEventListener('resize', () => this.updateOrientationGate());
   },
 
-  // 手机竖屏时提示横过来（点了"先竖屏玩"就先放行，下次切回横屏再竖回来会重新提示）
+  // 手机竖屏提示横过来：菜单和战斗中都会提示（首次进入时提示一次）
+  // 用户点「继续竖屏」后写入存档 rotateSkip，之后永久尊重选择，不再打扰
   updateOrientationGate() {
     if (!this.touchMode) { document.body.classList.remove('rotate-needed'); return; }
     const portrait = window.innerHeight > window.innerWidth;
-    const need = portrait && !this._rotateSkip && this.state === 'playing';
+    const skipped = this._rotateSkip || !!(Save.data && Save.data.rotateSkip);
+    const st = this.state;
+    const gateStates = st === 'menu' || st === 'playing' || st === 'story' || st === 'win' || st === 'lose' || st === 'endless';
+    const need = portrait && !skipped && gateStates;
     document.body.classList.toggle('rotate-needed', need);
-    if (!portrait) this._rotateSkip = false;   // 已经横过来，重置跳过标记
+    if (!portrait) this._rotateSkip = false;   // 已经横过来，清掉本次会话的临时跳过
   },
 
   // ---------- UI 绑定 ----------
