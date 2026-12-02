@@ -971,6 +971,11 @@ const G = {
     this.enemies.push(e);
     if (type === 'titan') this.boss = e;   // 无尽模式登场的大boss同样纳入Boss血条
     this.aliveInWave++;
+    // 高危精英：入场警示 + 低吼（18血/重甲/免击退）
+    if (ENEMY_TYPES[type] && ENEMY_TYPES[type].elite) {
+      this.banner('⚠ 高危单位 · 星核屠夫入场：18 血 / 重甲 / 免疫击退', 'small danger');
+      AudioMgr.sfx('sieger');
+    }
     // 出生点拥挤撤离锚点（仅关卡存在敌人产生点时启用）
     if (this.map.spawns.length) e.spawnPt = { x: pos.x, y: pos.y };
     // 裂隙特效
@@ -1558,6 +1563,7 @@ const G = {
   // 只做墙体阻挡：撞击瞬间双方还重叠着，若再判实体阻挡，第一次位移就会被判"被挡"，导致推不动
   // 敌人被玩家撞飞：设置平滑推退（连续位移，不是瞬移），走 updateEnemy 里的 knockT
   shoveEnemy(e, dx, dy, dist, dur = 0.3) {
+    if (e && e.def && e.def.elite) { e.knockT = 0; return; }   // 高危精英太重，肘击推不动
     const len = Math.hypot(dx, dy) || 1;
     e.knockVX = dx / len; e.knockVY = dy / len;
     e.knockSpeed = dist / (dur * TILE);
@@ -5184,6 +5190,30 @@ const G = {
   },
 
   drawEnemy(ctx, e) {
+    if (e.def && e.def.elite && e.alive) {
+      const t2 = performance.now() * 0.002;
+      // 旋转的红色高危光环 + 地面警示圈
+      ctx.save();
+      ctx.translate(e.cx, e.cy);
+      ctx.rotate(t2);
+      ctx.strokeStyle = 'rgba(255,70,90,.85)'; ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.arc(0, 0, e.w * 0.78, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255,140,120,.35)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(0, 0, e.w * 0.95, 0, TAU); ctx.stroke();
+      ctx.rotate(-t2 * 2);
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * TAU;
+        ctx.fillStyle = 'rgba(255,90,110,' + (0.5 + 0.4 * Math.sin(t2 * 3 + i)) + ')';
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * e.w * 0.78, Math.sin(a) * e.w * 0.78);
+        ctx.lineTo(Math.cos(a + 0.18) * e.w * 0.62, Math.sin(a + 0.18) * e.w * 0.62);
+        ctx.lineTo(Math.cos(a - 0.18) * e.w * 0.62, Math.sin(a - 0.18) * e.w * 0.62);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
     // 小Boss死亡：绘制5s死亡爆炸动画，替代常规模型
     if (e.bossDeath) { this.drawBossDeath(ctx, e); return; }
     ctx.save();
@@ -5285,11 +5315,22 @@ const G = {
       ctx.fillStyle = 'rgba(255,122,60,' + (a * 0.2) + ')';
       ctx.beginPath(); ctx.arc(e.cx, e.cy, e.w * 0.75, 0, TAU); ctx.fill();
     }
-    // 血条（非满血时）
-    if (e.hp < e.maxHp) {
-      const bw = e.w; const x = e.cx - bw/2, y = e.cy - e.h/2 - 10;
-      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x, y, bw, 5);
-      ctx.fillStyle = '#ff5a7a'; ctx.fillRect(x, y, bw * (e.hp/e.maxHp), 5);
+    // 血条（非满血时；高危精英常驻显示并带"高危"标签）
+    const elite = e.def && e.def.elite;
+    if (e.hp < e.maxHp || elite) {
+      const bw = Math.max(e.w, elite ? 56 : 0); const x = e.cx - bw / 2, y = e.cy - e.h / 2 - (elite ? 16 : 10);
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x, y, bw, elite ? 7 : 5);
+      ctx.fillStyle = elite ? '#ff3b5c' : '#ff5a7a';
+      ctx.fillRect(x, y, bw * clamp(e.hp / e.maxHp, 0, 1), elite ? 7 : 5);
+      if (elite) {
+        ctx.strokeStyle = 'rgba(255,120,140,.8)'; ctx.lineWidth = 1;
+        ctx.strokeRect(x - 0.5, y - 0.5, bw + 1, 8);
+        ctx.font = 'bold 10px "Noto Sans SC",sans-serif';
+        ctx.fillStyle = 'rgba(255,190,200,.95)';
+        ctx.textAlign = 'center';
+        ctx.fillText('高危 · 星核屠夫 ' + Math.max(0, Math.ceil(e.hp)) + '/' + e.maxHp, e.cx, y - 4);
+        ctx.textAlign = 'left';
+      }
     }
     // Boss专用大血条（HUD）
   },

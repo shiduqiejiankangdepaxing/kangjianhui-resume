@@ -39,7 +39,7 @@ const ENEMY_TYPES = {
   splitter:  { name: '分裂孢子',     hp: 5,  speed: 0.72, size: 1.2,  color: '#9be56f', kind: 'base', desc: '贴脸啃咬 2 点伤害的孢子囊，被击毁时炸开孢子云（1 点范围伤害）并分裂出 2 个碎岩步兵。血更厚、跑更快，放着不管会滚雪球。' },
   halo:      { name: '虚空光环使',   hp: 3,  speed: 0.8, size: 1.1,  color: '#ffd166', kind: 'base', desc: '悬浮在敌群中，为 3 格内的友军提供 1 点伤害减免（自身不享受）。不先点掉它，其他敌人会异常耐揍。' },
   ripper:    { name: '回旋刃者',     hp: 2,  speed: 0.9, size: 1.05, color: '#66d9ff', kind: 'base', desc: '发射会折返的回旋刃：去程命中造成伤害，没打中会在末端折回来再扫一次。走位别只躲一个方向。' },
-  sieger:    { name: '星核屠夫',     hp: 8,  speed: 0.55, size: 1.25, color: '#ff6b6b', kind: 'base', desc: '完全无视玩家，直扑星核的主攻单位。入场有低沉重装推进声，靠近目标 3 格会提速冲刺、钻头火花四溅；撞上星核造成 4 点核心伤害后自毁，必须拦在星核之前。' },
+  sieger:    { name: '星核屠夫',     hp: 18, speed: 0.5, size: 1.45, color: '#ff5566', kind: 'base', elite: true, desc: '【高危单位】重装攻城体：18 点血量、受击自带 1 点护甲减免且不会被击退。无视玩家直扑星核，撞核造成 6 点核心伤害后自毁；没有星核时会把玩家撞飞。靠近目标会提速冲刺并钻穿掩体，必须集火拦截。' },
   overseer:  { name: '集群督军',     hp: 300, speed: 0.7, size: 1.6, color: '#ff8ecb', kind: 'boss', boss: true, desc: '前线精英小Boss。会召唤援军，近距离释放重力震荡脉冲。' },
   phantom:   { name: '裂境泰坦-次元先锋', hp: 300, speed: 0.85, size: 1.5, color: '#8a7bff', kind: 'boss', boss: true, desc: '机动骚扰型小Boss。瞬移牵制，扇形穿甲弹幕齐射。' },
   raider:    { name: '奔袭泰坦-四重冲锤', hp: 300, speed: 1.5, size: 1.8, color: '#ff7a3c', kind: 'boss', boss: true, desc: '机动冲撞型小Boss。移速极高，八向主炮齐射，绝招四重连环冲：连续四次高速冲撞碾碎沿途障碍并造成爆炸伤害。' },
@@ -190,9 +190,9 @@ const LEVELS = {
       // 第一轮：督军 + 新式混编（光环使护航，回旋刃封走位）
       { list: ['overseer','ripper','ripper','ripper','halo','halo','splitter','splitter','heavy','heavy','heavy','heavy','sniper','sniper','sniper','bomber','bomber','bomber','mortar'], flag: true, announce: 'overseer' },
       // 第二轮：次元先锋 + 星核屠夫（这里没有星核，屠夫改为扑玩家，仍然是血厚单位）+ 孢子潮
-      { list: ['phantom','sieger','sieger','halo','halo','ripper','ripper','ripper','splitter','splitter','grunt','grunt','grunt','grunt','grunt','grunt','weaver','weaver','heavy','heavy','heavy','heavy','charger','charger','charger'], flag: true, announce: 'phantom' },
+      { list: ['phantom','sieger','halo','halo','ripper','ripper','ripper','splitter','splitter','grunt','grunt','grunt','grunt','grunt','grunt','weaver','weaver','heavy','heavy','heavy','heavy','charger','charger','charger'], flag: true, announce: 'phantom' },
       // 第三轮：四重冲锤 + 满编新式部队，打完迎来最终Boss
-      { list: ['raider','splitter','splitter','splitter','halo','halo','ripper','ripper','ripper','sniper','sniper','sniper','sniper','sieger','sieger','heavy','heavy','heavy','heavy','charger','charger','charger','charger','bomber','bomber','mortar','mortar'], flag: true, quakeFreq: true, announce: 'raider' }
+      { list: ['raider','splitter','splitter','splitter','halo','halo','ripper','ripper','ripper','sniper','sniper','sniper','sniper','sieger','heavy','heavy','heavy','heavy','charger','charger','charger','charger','bomber','bomber','mortar','mortar'], flag: true, quakeFreq: true, announce: 'raider' }
     ]
   },
   6: {

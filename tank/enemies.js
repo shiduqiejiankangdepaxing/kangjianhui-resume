@@ -56,6 +56,8 @@ class Enemy {
     if (!this.haloGiver && this.haloUntil && this.haloUntil > performance.now()) {
       dmg = Math.max(1, dmg - 1);
     }
+    // 高危精英（星核屠夫）：重装护甲，每次受击固定减免 1 点（至少吃 1 点）
+    if (this.def && this.def.elite) dmg = Math.max(1, dmg - 1);
     this.hp -= dmg;
     this.flash = 0.12;
     // 锁血下限（仅泰坦过渡阶段 hpFloor=400，此期间无法被打到更低）
@@ -544,7 +546,7 @@ function siegerUpdate(e, dt, g) {
   }
 
   if (core && Math.hypot(core.cx - e.cx, core.cy - e.cy) < TILE * 1.1) {
-    g.damageCore(4);                       // 撞上星核：4 点核心伤害（普通兵的两倍压力）
+    g.damageCore(6);                       // 撞上星核：6 点核心伤害（高危精英级压力）
     g.explodeFx(e.cx, e.cy, TILE * 1.4, '#ff6b6b');
     g.shake = Math.max(g.shake, 10);
     g.banner('星核屠夫自爆撞击星核！', 'small danger');
@@ -557,8 +559,8 @@ function siegerUpdate(e, dt, g) {
   if (!core && p && p.alive) {
     const contact = (e.w + p.w) * 0.5 + 10;   // 加一点容差：双方移动都会被实体阻挡，贴住时会停在恰好接触处
     if (Math.hypot(p.cx - e.cx, p.cy - e.cy) < contact) {
-      g.damagePlayer(3, e);
-      g.shovePlayer(p, p.cx - e.cx, p.cy - e.cy, TILE * 3.6, 0.3, '星核屠夫');
+      g.damagePlayer(4, e);
+      g.shovePlayer(p, p.cx - e.cx, p.cy - e.cy, TILE * 4.2, 0.32, '星核屠夫');
       g.explodeFx(e.cx, e.cy, TILE * 1.4, '#ff6b6b');
       g.shake = Math.max(g.shake, 12);
       g.banner('星核屠夫撞上玩家并自毁！', 'small danger');
