@@ -3,7 +3,7 @@
 // —— 全局存档（localStorage 持久化）——
 const Save = {
   key: 'kjh_star_expedition_v1',
-  data: { unlocked: 1, completed: 0, encountered: {}, best: { score: 0, waves: 0 } },
+  data: { unlocked: 1, completed: 0, encountered: {}, best: { score: 0, waves: 0 }, rotateSkip: false },
   load() {
     try {
       const raw = localStorage.getItem(this.key);
