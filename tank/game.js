@@ -147,7 +147,11 @@ class GameMap {
   }
 
   at(c, r) { if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return 3; return this.grid[r][c]; }
-  set(c, r, v) { if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return; this.grid[r][c] = v; }
+  set(c, r, v) {
+    if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return;
+    if (this.grid[r][c] !== v) G.mapLayerDirty = true;
+    this.grid[r][c] = v;
+  }
 
   // 摧毁某格障碍：陨石(1)可被普通子弹击碎；钢铁墙(2)仅能被爆炸击碎，星震不再误伤钢铁
   destroyTile(c, r, byExplosion = false) {
@@ -339,9 +343,14 @@ const G = {
   // ---------- 启动 ----------
   init() {
     this.canvas = document.getElementById('game');
-    this.ctx = this.canvas.getContext('2d');
+    this.ctx = this.canvas.getContext('2d', { alpha: false, desynchronized: true });
     this.fxCanvas = document.getElementById('fxoverlay');   // 主菜单粒子覆盖层
     this.fxCtx = this.fxCanvas ? this.fxCanvas.getContext('2d') : null;
+    // 低端设备判定：触屏 / 核心数少 / 内存小 → 降低 DPR、恒星数与粒子预算
+    const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    const cores = navigator.hardwareConcurrency || 4;
+    const mem = navigator.deviceMemory || 4;
+    this.lowFx = coarse || cores <= 4 || mem <= 4;
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.bindInput();
@@ -363,7 +372,9 @@ const G = {
   },
 
   resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 手机端上限 1.5：高 DPR 全屏重绘是移动端最大的性能黑洞
+    const cap = (this.touchMode || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) ? 1.5 : 2;
+    this.dpr = Math.min(window.devicePixelRatio || 1, cap);
     this.W = window.innerWidth; this.H = window.innerHeight;
     this.canvas.width = this.W * this.dpr;
     this.canvas.height = this.H * this.dpr;
@@ -373,6 +384,172 @@ const G = {
       this.fxCanvas.width = this.W * this.dpr;
       this.fxCanvas.height = this.H * this.dpr;
     }
+    this.buildBgLayer();      // 背景层缓存重建
+    this.mapLayer = null;     // 地图层缓存重建
+    this.mapLayerDirty = true;
+  },
+
+  // 主菜单背景阶段：0 深空边境 → 1 破晓母港（通关第5关）→ 2 裂隙余波（真正进入过第6关后叠加）
+  bgStage() {
+    const s = (typeof Save !== 'undefined' && Save.data) ? Save.data : {};
+    if (s.entered6) return 2;
+    if ((s.completed || 0) >= 5) return 1;
+    return 0;
+  },
+
+  // 静态背景缓存：战斗/关卡永远用冷色深空；主菜单按阶段用不同底图（两套缓存互不干扰）
+  buildBgLayer() {
+    if (!this.W || !this.H) return;
+    this.bgStageCached = this.bgStage();
+    this._buildBgInto('bgLayer', 0);           // 战斗背景
+    this._buildBgInto('bgMenuLayer', this.bgStageCached);   // 主菜单背景
+  },
+
+  _buildBgInto(prop, stage) {
+    if (!this[prop]) this[prop] = document.createElement('canvas');
+    const w = this.W, h = this.H, dpr = this.dpr;
+    const cv = this[prop];
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    if (stage === 0) {
+      g.addColorStop(0, '#02050b'); g.addColorStop(.55, '#041020'); g.addColorStop(1, '#02040a');
+    } else {
+      // 破晓：底部暖橙、上方仍旧深空（两种结局之后的"天亮"）
+      g.addColorStop(0, '#0a0508'); g.addColorStop(.45, '#140a0c'); g.addColorStop(1, '#2a1207');
+    }
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    const nebula = (x, y, r, color) => {
+      const ng = ctx.createRadialGradient(x, y, 0, x, y, r);
+      ng.addColorStop(0, color); ng.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = ng; ctx.fillRect(0, 0, w, h);
+    };
+    if (stage === 0) {
+      nebula(w * .16, h * .12, Math.max(w, h) * .72, 'rgba(31,111,150,.20)');
+      nebula(w * .92, h * .78, Math.max(w, h) * .58, 'rgba(91,54,160,.13)');
+      nebula(w * .58, h * .58, Math.max(w, h) * .48, 'rgba(8,42,64,.28)');
+    } else {
+      // 破晓光晕：地平线橙色 + 顶部残余冷蓝
+      nebula(w * .5, h * 1.02, Math.max(w, h) * .7, 'rgba(255,132,54,.30)');
+      nebula(w * .18, h * .1, Math.max(w, h) * .6, 'rgba(30,96,140,.16)');
+      if (stage >= 2) nebula(w * .82, h * .3, Math.max(w, h) * .55, 'rgba(140,60,220,.16)');
+    }
+    ctx.strokeStyle = 'rgba(109,190,216,' + (stage === 0 ? '.045' : '.03') + ')'; ctx.lineWidth = 1;
+    const grid = 84;
+    ctx.beginPath();
+    for (let x = (w % grid) / 2; x < w; x += grid) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = (h % grid) / 2; y < h; y += grid) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+    // 恒星（低端机减半，避免大量小矩形填充）
+    const stars = this.lowFx ? 80 : 150;
+    for (let i = 0; i < stars; i++) {
+      const x = (i * 137.71) % w, y = (i * 83.37) % (h * (stage === 0 ? 1 : .62));
+      const r = i % 11 === 0 ? 1.6 : (i % 5 === 0 ? 1.1 : .7);
+      ctx.fillStyle = 'rgba(184,229,255,' + (.35 + .3 * ((i * 37) % 10) / 10) + ')';
+      ctx.fillRect(x, y, r, r);
+    }
+    if (stage >= 1) {
+      // 破晓：地平线太阳 + 光带
+      const sy = h * .86, sr = Math.min(w, h) * .34;
+      const sg = ctx.createRadialGradient(w * .62, sy, 0, w * .62, sy, sr);
+      sg.addColorStop(0, 'rgba(255,206,146,.85)');
+      sg.addColorStop(.35, 'rgba(255,140,60,.42)');
+      sg.addColorStop(1, 'rgba(255,110,40,0)');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(w * .62, sy, sr, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,214,160,.9)';
+      ctx.beginPath(); ctx.arc(w * .62, sy, sr * .12, 0, TAU); ctx.fill();
+      // 地平线薄雾
+      const hz = ctx.createLinearGradient(0, h * .78, 0, h);
+      hz.addColorStop(0, 'rgba(255,150,80,0)'); hz.addColorStop(1, 'rgba(255,140,70,.22)');
+      ctx.fillStyle = hz; ctx.fillRect(0, h * .78, w, h * .22);
+      // 余烬
+      for (let i = 0; i < 40; i++) {
+        const x = (i * 173.3) % w, y = h * .58 + ((i * 61.7) % (h * .42));
+        ctx.fillStyle = i % 3 ? 'rgba(255,168,96,' + (.10 + .22 * ((i * 29) % 10) / 10) + ')' : 'rgba(255,236,200,.35)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    if (stage >= 2) {
+      // 裂隙余波：紫红裂隙裂痕 + 极光带 + 漂浮残骸剪影
+      ctx.save();
+      ctx.strokeStyle = 'rgba(190,110,255,.32)'; ctx.lineWidth = 2;
+      for (let k = 0; k < 5; k++) {
+        const bx = w * (.12 + k * .19), by = h * (.18 + (k % 3) * .12);
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        let x = bx, y = by;
+        for (let s = 0; s < 5; s++) {
+          x += (k % 2 ? 1 : -1) * (12 + (s * 17) % 26);
+          y += 16 + (s * 13) % 22;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      // 极光带
+      for (let i = 0; i < 3; i++) {
+        const ag = ctx.createLinearGradient(0, h * (.1 + i * .12), w, h * (.2 + i * .14));
+        ag.addColorStop(0, 'rgba(120,80,255,0)');
+        ag.addColorStop(.45, 'rgba(150,110,255,' + (.14 - i * .03) + ')');
+        ag.addColorStop(1, 'rgba(80,220,220,0)');
+        ctx.fillStyle = ag;
+        ctx.fillRect(0, h * (.1 + i * .12), w, h * .07);
+      }
+      // 漂浮残骸（母舰残片）
+      ctx.fillStyle = 'rgba(30,22,34,.85)';
+      for (let i = 0; i < 9; i++) {
+        const x = (i * 211.7) % w, y = h * .2 + ((i * 97.3) % (h * .5));
+        const s2 = 8 + (i * 13) % 18;
+        ctx.save(); ctx.translate(x, y); ctx.rotate((i * 0.7) % TAU);
+        ctx.fillRect(-s2 / 2, -s2 / 4, s2, s2 / 2);
+        ctx.fillStyle = 'rgba(255,140,80,.28)';
+        ctx.fillRect(-s2 / 2, -s2 / 4, s2 / 2, 2);
+        ctx.fillStyle = 'rgba(30,22,34,.85)';
+        ctx.restore();
+      }
+    }
+    // 行星弧线（原版深空锚点，破晓后减弱）
+    const px = w * .8, py = h * 1.42, pr = Math.min(w, h) * 1.08;
+    const pg = ctx.createRadialGradient(px - pr * .35, py - pr * .4, 0, px, py, pr);
+    pg.addColorStop(0, 'rgba(58,105,128,' + (stage === 0 ? '.16' : '.08') + ')');
+    pg.addColorStop(.7, 'rgba(8,20,31,.1)');
+    pg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(127,213,236,' + (stage === 0 ? '.16' : '.08') + ')'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.stroke();
+    // 暗角
+    const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .28, w / 2, h / 2, Math.max(w, h) * .72);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+  },
+
+  // 地图静态层缓存：障碍物/产生点只在变化时重画一次，逐帧只贴图
+  ensureMapLayer() {
+    if (!this.map) return null;
+    const w = this.map.cols * TILE, h = this.map.rows * TILE;
+    if (!this.mapLayer) this.mapLayer = document.createElement('canvas');
+    if (this.mapLayer.width !== w || this.mapLayer.height !== h || this.mapLayerDirty) {
+      this.mapLayer.width = w; this.mapLayer.height = h;
+      const c = this.mapLayer.getContext('2d');
+      c.clearRect(0, 0, w, h);
+      for (let r = 0; r < this.map.rows; r++) {
+        for (let col = 0; col < this.map.cols; col++) {
+          const t = this.map.at(col, r);
+          if (t === 0) continue;
+          const x = col * TILE, y = r * TILE;
+          if (t === 1) this.drawTile(c, x, y, '#6b4a2e', '#8a6238', false);
+          else if (t === 2) this.drawTile(c, x, y, '#2e4a5e', '#4a7a9e', true, '#5599cc');
+          else if (t === 3) this.drawTile(c, x, y, '#2b3a66', '#6c8cff', true, '#9fd0ff');
+          else if (t === 4) { /* 产生点有动画，逐帧动态绘制 */ }
+          else if (t === 5) this.drawTile(c, x, y, '#2e2e3e', '#8888aa', true);
+        }
+      }
+      this.mapLayerDirty = false;
+    }
+    return this.mapLayer;
   },
 
   // ---------- 界面切换 ----------
@@ -388,8 +565,22 @@ const G = {
     const hud = document.getElementById('hud');
     if (id === 'hud') hud.classList.remove('hidden');
     else hud.classList.add('hidden');
+    // 回到主菜单时同步背景阶段（通关第5关 / 进入第6关后会有不同底色）
+    if (id === 'menu') {
+      const st = this.bgStage();
+      if (this.bgStageCached !== st) this.buildBgLayer();
+      try { document.body.dataset.menuStage = String(st); } catch (e) {}
+    }
+    if (this.updateOrientationGate) this.updateOrientationGate();
   },
   updateMenuStats() {
+    const st = this.bgStage();
+    // 主菜单背景阶段：0 深空边境 / 1 破晓母港 / 2 裂隙余波
+    try {
+      document.body.dataset.menuStage = String(st);
+      const meta = document.querySelector('.menu-top-meta span:last-child');
+      if (meta) meta.textContent = 'VOL. 0' + (st + 1) + ' · 3247' + (st > 0 ? ' // ' + MENU_BG_TELL[st] : '');
+    } catch (e) {}
     const unlocked = clamp(Save.data.unlocked || 1, 1, 6);
     const completed = clamp(Save.data.completed || 0, 0, 6);
     const progress = document.getElementById('menu-progress');
@@ -426,9 +617,12 @@ const G = {
   startLevel(id) {
     const lv = LEVELS[id];
     this.level = lv;
+    // 进入第6关（无尽）会永久给主菜单加一层"裂隙余波"，这是玩家真实推进过的痕迹
+    if (id === 6 && !Save.data.entered6) { Save.data.entered6 = true; Save.save(); }
     // 难度系数：第 4/5/6 关偏高，用于缩短攻击冷却
     this.diff = lv.id >= 4 ? (lv.id === 4 ? 1.25 : lv.id === 5 ? 1.4 : 1.5) : 1.0;
     this.map = new GameMap(lv);
+    this.mapLayer = null; this.mapLayerDirty = true;   // 换关必须重建地图缓存层
     this.enemies = []; this.allies = []; this.bullets = []; this.particles = []; this.pickups = []; this.pendingSpawns = [];
     this.wave = -1; this.spawnQueue = []; this.spawnTimer = 0;
     this.flagsTotal = lv.waves.filter(w => w.flag).length;
@@ -809,6 +1003,8 @@ const G = {
         this.banner('裂隙泰坦被摧毁！+1000 分', 'small');
       } else {
         // 最终Boss死亡：剧烈爆炸，场上其他敌人一同跟随死亡，播放完死亡动画后通关
+        this.megaBanner('裂隙闭合 · 深空重归寂静');
+        this.bannerBottom('边境哨站的灯，重新亮了起来。');
         this.explodeFx(e.cx, e.cy, TILE * 8, '#ff4d6d');
         this.shake = max(this.shake, 18);
         for (const en of this.enemies) {
@@ -1127,13 +1323,50 @@ const G = {
   },
 
   // 将实体沿方向推飞一大段距离（遇墙/实体停止，避免卡出墙外）
+  // 冲撞/肘击的击退特效：player=玩家撞飞敌人（青蓝劲风环 + 外扩箭头）
+  //                        enemy =敌人撞飞玩家（橙红冲击环 + 碎裂火花，幅度更大、颜色区分明显）
+  shoveFx(x, y, dx, dy, who = 'player') {
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len, ny = dy / len;
+    const friendly = who === 'player';
+    const col = friendly ? '#7ff0ff' : '#ff5a3c';
+    // 冲击环
+    this.ringFx(x, y, TILE * (friendly ? 1.15 : 1.6), col);
+    // 沿击退方向的扇形劲风线
+    const base = Math.atan2(ny, nx);
+    const n = friendly ? 7 : 12;
+    for (let i = 0; i < n; i++) {
+      const a = base + (i / (n - 1) - 0.5) * (friendly ? 1.5 : 2.1);
+      const sp = rand(friendly ? 2.2 : 3.4, friendly ? 5.0 : 8.0);
+      this.particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: rand(0.22, 0.45), max: 0.45,
+        color: i % 3 === 0 ? '#ffffff' : col,
+        size: rand(1.8, 3.4), type: 'spark'
+      });
+    }
+    // 命中点冲击十字 / 碎裂块（敌方撞飞玩家更重）
+    for (let i = 0; i < (friendly ? 4 : 8); i++) {
+      const a = base + Math.PI + rand(-0.9, 0.9);
+      this.particles.push({
+        x, y, vx: Math.cos(a) * rand(1, friendly ? 2.5 : 4.5), vy: Math.sin(a) * rand(1, friendly ? 2.5 : 4.5),
+        life: rand(0.35, 0.7), max: 0.7, color: friendly ? '#9be7ff' : '#ffb347',
+        size: rand(2, 4.2), type: 'debris', grav: 0.16
+      });
+    }
+    this.shake = Math.max(this.shake, friendly ? 4 : 9);
+    AudioMgr.sfx('hit');
+  },
+
+  // 将实体沿方向推飞一大段距离（遇墙停止，避免卡出墙外）
+  // 只做墙体阻挡：撞击瞬间双方还重叠着，若再判实体阻挡，第一次位移就会被判"被挡"，导致推不动
   knockbackEntity(ent, dx, dy, dist) {
     const len = Math.hypot(dx, dy) || 1;
     const nx = dx / len, ny = dy / len;
     const step = TILE * 0.5;
     for (let i = 0; i < Math.round(dist / step); i++) {
       ent.x += nx * step; ent.y += ny * step;
-      if (this.entityHitWall(ent, false) || this.entityBlocked(ent)) { ent.x -= nx * step; ent.y -= ny * step; break; }
+      if (this.entityHitWall(ent, false)) { ent.x -= nx * step; ent.y -= ny * step; break; }
     }
     ent.x = clamp(ent.x, TILE, this.map.cols * TILE - ent.w - TILE * 0.5);
     ent.y = clamp(ent.y, TILE, this.map.rows * TILE - ent.h - TILE * 0.5);
@@ -1824,8 +2057,17 @@ const G = {
     if (lv.id === 3) unlocks.push({ type: 'skill', id: 'homing' }, { type: 'skill', id: 'pulse' }, { type: 'tank', id: 'mk2' });
     if (lv.id === 4) unlocks.push({ type: 'skill', id: 'rapid' });
     this.unlocks = unlocks;
-    document.getElementById('win-title').textContent = '关卡完成 · ' + lv.name;
-    document.getElementById('win-text').textContent = lv.goal;
+    const ending = ENDINGS[lv.id] && ENDINGS[lv.id].victory;
+    if (ending) {
+      // 第5关专属结局：不是普通"关卡完成"，而是收束式结局播报
+      document.getElementById('win-title').innerHTML = '<span style="color:var(--gold)">' + ending.tag + '</span><br>' + ending.title;
+      document.getElementById('win-text').innerHTML =
+        ending.lines.map(l => '<div>' + l + '</div>').join('') +
+        '<div style="margin-top:12px;color:var(--cyan)">' + ending.unlock + '</div>';
+    } else {
+      document.getElementById('win-title').textContent = '关卡完成 · ' + lv.name;
+      document.getElementById('win-text').textContent = lv.goal;
+    }
     const ub = document.getElementById('unlock-box');
     if (unlocks.length) {
       ub.style.display = 'block';
@@ -1849,12 +2091,21 @@ const G = {
     if (this.charge) { this.charge.on = false; this.charge.t = 0; }
     this.AudioMgrPlay('main');
     const lv = this.level;
-    // 死亡原因优先指向实际击杀者，其次按关卡类型兜底
-    let text;
-    if (lv.core) text = '基地星核已被摧毁！';
-    else if (this.lastKiller) text = '玩家坦克被「' + this.lastKiller + '」摧毁……';
-    else text = lv.bossLevel ? '玩家坦克被裂隙泰坦摧毁……' : '玩家坦克已被摧毁！';
-    document.getElementById('lose-text').textContent = text;
+    const endLose = ENDINGS[lv.id] && ENDINGS[lv.id].defeat;
+    if (endLose) {
+      // 第5关失败：另一套结局（长夜降临），与胜利结局形成对照
+      const loseEl = document.getElementById('lose-text');
+      loseEl.innerHTML = '<div style="color:var(--danger,#ff5a7a);letter-spacing:.2em;font-size:11px;margin-bottom:8px">' + endLose.tag + ' · ' + endLose.title + '</div>' +
+        endLose.lines.map(l => '<div>' + l + '</div>').join('') +
+        '<div style="margin-top:12px;color:var(--amber);font-size:11px">' + (endLose.hint || '') + '</div>';
+    } else {
+      // 死亡原因优先指向实际击杀者，其次按关卡类型兜底
+      let text;
+      if (lv.core) text = '基地星核已被摧毁！';
+      else if (this.lastKiller) text = '玩家坦克被「' + this.lastKiller + '」摧毁……';
+      else text = lv.bossLevel ? '玩家坦克被裂隙泰坦摧毁……' : '玩家坦克已被摧毁！';
+      document.getElementById('lose-text').textContent = text;
+    }
     this.show('lose');
   },
 
@@ -2346,7 +2597,9 @@ const G = {
     this.updateWave(dt);
     this.updateObstacleSpawn(dt);
     this.updateBossExtra(dt);
-    this.updateHUD();
+    // HUD 改为 ~12Hz 刷新（原来是每帧重建 innerHTML，是手机端最大的 CPU 热点之一）
+    this.hudT = (this.hudT || 0) + dt;
+    if (this.hudT >= 0.08) { this.hudT = 0; this.updateHUD(); }
   },
 
   updateWave(dt) {
@@ -2473,7 +2726,9 @@ const G = {
         let end = false;
         if (this.player && this.player.alive && this.collide(e, this.player)) {
           this.damagePlayer(3, e);
-          this.knockbackEntity(this.player, e.charge.vx, e.charge.vy, TILE * 4);
+          // 泰坦冲撞击飞幅度最大（5.5 格），并配橙红冲击特效，与肘击的青蓝特效区分
+          this.knockbackEntity(this.player, e.charge.vx, e.charge.vy, TILE * 5.5);
+          this.shoveFx(this.player.cx, this.player.cy, e.charge.vx, e.charge.vy, 'enemy');
           this.explodeFx(this.player.cx, this.player.cy, TILE * 1.2, '#ff7a3c');
           end = true;
         }
@@ -2617,6 +2872,13 @@ const G = {
     // 鼠标蓄力：蓄力期间停止普通射击、移速降低（原地压炮），松开时由 mouseup 统一发射
     if (this.charge && this.charge.on) {
       this.charge.t = Math.min(this.charge.max, this.charge.t + dt);
+      if (this.touchMode) {
+        const btn = this.$chargeBtn || (this.$chargeBtn = document.getElementById('t-charge'));
+        if (btn) {
+          const pct = Math.round(Math.min(1, this.charge.t / this.charge.max) * 100);
+          if (pct !== this._chargePct) { this._chargePct = pct; btn.style.setProperty('--p', pct); btn.classList.toggle('full', pct >= 100); }
+        }
+      }
       if (this.charge.t >= this.charge.max && !this._chargeFullShown) {
         this._chargeFullShown = true;
         this.banner('蓄力已满 · 松开左键发射贯穿炮！', 'small');
@@ -2634,14 +2896,12 @@ const G = {
       if (Math.random() < 0.9) {
         this.particles.push({ x: p.cx - p.dash.dx * TILE * 0.4 + rand(-4, 4), y: p.cy - p.dash.dy * TILE * 0.4 + rand(-4, 4), vx: -p.dash.dx * rand(1, 3), vy: -p.dash.dy * rand(1, 3), life: rand(0.2, 0.4), max: 0.4, color: '#7ff0ff', size: rand(1.5, 3), type: 'spark' });
       }
-      // 撞击敌人
+      // 撞击敌人：冲刺肘击命中 → 伤害 + 明显击退 + 青蓝色冲击特效
       for (const e of this.enemies) {
         if (e.alive && this.collide(p, e)) {
-          e.hit(3); this.hitFx(e.cx, e.cy, '#7ff');
-          // 击退（不把敌人撞进墙体/边界，避免"卡出墙外"）
-          const bx = e.x, by = e.y;
-          e.x += p.dash.dx * TILE; e.y += p.dash.dy * TILE;
-          if (this.entityHitWall(e, false)) { e.x = bx; e.y = by; }
+          e.hit(3);
+          this.knockbackEntity(e, p.dash.dx, p.dash.dy, TILE * 2.8);   // 击退 2.8 格，撞墙自动停住
+          this.shoveFx(e.cx, e.cy, p.dash.dx, p.dash.dy, 'player');
           p.dash.active = false;
           p.dash.trail = [];
           break;
@@ -2978,6 +3238,9 @@ const G = {
   },
 
   updateParticles(dt) {
+    // 粒子预算上限：低端机/触屏设备超限时丢弃最早的一批，避免一屏爆特效时掉帧
+    const cap = this.lowFx ? 180 : 320;
+    if (this.particles.length > cap) this.particles.splice(0, this.particles.length - cap);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];
       pt.life -= dt;
@@ -3021,68 +3284,46 @@ const G = {
   },
 
   drawBackground(ctx) {
-    // 程序化深空背景：不依赖带水印的旧截图，保证菜单和战斗画面干净。
-    const w = this.W, h = this.H;
-    const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, '#02050b');
-    g.addColorStop(.55, '#041020');
-    g.addColorStop(1, '#02040a');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-
-    // 冷色星云
-    const nebula = (x, y, r, color) => {
-      const ng = ctx.createRadialGradient(x, y, 0, x, y, r);
-      ng.addColorStop(0, color);
-      ng.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = ng; ctx.fillRect(0, 0, w, h);
-    };
-    nebula(w * .16, h * .12, Math.max(w, h) * .72, 'rgba(31,111,150,.20)');
-    nebula(w * .92, h * .78, Math.max(w, h) * .58, 'rgba(91,54,160,.13)');
-    nebula(w * .58, h * .58, Math.max(w, h) * .48, 'rgba(8,42,64,.28)');
-
-    // 战术网格
-    ctx.strokeStyle = 'rgba(109,190,216,.045)';
-    ctx.lineWidth = 1;
-    const grid = 84;
-    ctx.beginPath();
-    for (let x = (w % grid) / 2; x < w; x += grid) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-    for (let y = (h % grid) / 2; y < h; y += grid) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
-    ctx.stroke();
-
-    // 星尘 / 闪烁
-    const now = performance.now() * .001;
-    for (let i = 0; i < 150; i++) {
-      const x = (i * 137.71) % w;
-      const y = (i * 83.37) % h;
-      const tw = .35 + .35 * Math.sin(now * (.5 + i % 5) + i * 1.7);
-      const r = i % 11 === 0 ? 1.6 : (i % 5 === 0 ? 1.1 : .7);
-      ctx.fillStyle = 'rgba(184,229,255,' + tw + ')';
-      ctx.fillRect(x, y, r, r);
+    // 背景阶段变化（通关第5关 / 解锁第6关）时自动重建缓存层
+    if (this.bgStageCached !== this.bgStage()) this.buildBgLayer();
+    const menuish = (this.state === 'menu' || this.state === 'author');
+    const layer = menuish ? (this.bgMenuLayer || this.bgLayer) : this.bgLayer;
+    if (layer && layer.width) {
+      ctx.drawImage(layer, 0, 0, this.W, this.H);
+    } else {
+      ctx.fillStyle = '#02050b'; ctx.fillRect(0, 0, this.W, this.H);
     }
-    // 缓慢飘移的微粒
-    for (let i = 0; i < 18; i++) {
+    // 只有这一层是动态的：缓慢飘移的微粒（数量少、开销可忽略）
+    const w = this.W, h = this.H;
+    const now = performance.now() * .001;
+    const n = this.lowFx ? 10 : 18;
+    for (let i = 0; i < n; i++) {
       const x = (i * 97 + now * (4 + i % 4)) % (w + 20) - 10;
       const y = (i * 191 + Math.sin(now * .2 + i) * 30) % h;
       ctx.fillStyle = i % 3 === 0 ? 'rgba(115,241,255,.22)' : 'rgba(179,136,255,.14)';
       ctx.fillRect(x, y, 1.5, 1.5);
     }
-
-    // 远处行星的弧线，作为深空锚点
-    const px = w * .8, py = h * 1.42, pr = Math.min(w, h) * 1.08;
-    const pg = ctx.createRadialGradient(px - pr * .35, py - pr * .4, 0, px, py, pr);
-    pg.addColorStop(0, 'rgba(58,105,128,.16)');
-    pg.addColorStop(.7, 'rgba(8,20,31,.1)');
-    pg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = pg;
-    ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill();
-    ctx.strokeStyle = 'rgba(127,213,236,.16)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.stroke();
-
-    // 边缘压暗，保证 HUD 可读
-    const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .28, w / 2, h / 2, Math.max(w, h) * .72);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)');
-    ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+    // 破晓之后：缓慢上升的余烬；裂隙余波阶段再多一层飘动的裂隙光点
+    const st = this.bgStageCached;
+    if (st >= 1 && this.state === 'menu') {
+      const en = this.lowFx ? 12 : 22;
+      for (let i = 0; i < en; i++) {
+        const t2 = now * (10 + i % 5) + i * 53;
+        const x = (i * 149.7) % w + Math.sin(now * .4 + i) * 8;
+        const y = h - (t2 % (h * .8));
+        ctx.fillStyle = 'rgba(255,168,96,' + (.12 + .18 * ((i * 13) % 10) / 10) + ')';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    if (st >= 2 && this.state === 'menu') {
+      for (let i = 0; i < (this.lowFx ? 6 : 12); i++) {
+        const ang = now * .5 + i * 1.7;
+        const x = w * .82 + Math.cos(ang) * (40 + i * 9);
+        const y = h * .3 + Math.sin(ang * 1.3) * (30 + i * 7);
+        ctx.fillStyle = 'rgba(180,110,255,' + (.18 + .2 * Math.abs(Math.sin(ang))) + ')';
+        ctx.fillRect(x, y, 2.5, 2.5);
+      }
+    }
   },
 
   // ---------- 主菜单粒子动效（星空微尘 + 偶尔流星） ----------
@@ -3231,18 +3472,12 @@ const G = {
     const cam = this.camera;
     ctx.save();
     ctx.translate(-cam.x, -cam.y);
-    // 地图格
-    for (let r = 0; r < this.map.rows; r++) {
-      for (let c = 0; c < this.map.cols; c++) {
-        const t = this.map.at(c, r);
-        if (t === 0) continue;
-        const x = c * TILE, y = r * TILE;
-        if (t === 1) this.drawTile(ctx, x, y, '#6b4a2e', '#8a6238', false);
-        else if (t === 2) this.drawTile(ctx, x, y, '#2e4a5e', '#4a7a9e', true, '#5599cc');
-        else if (t === 3) this.drawTile(ctx, x, y, '#2b3a66', '#6c8cff', true, '#9fd0ff');
-        else if (t === 4) this.drawSpawn(ctx, x, y);
-        else if (t === 5) this.drawTile(ctx, x, y, '#2e2e3e', '#8888aa', true);
-      }
+    // 地图静态层（缓存贴图，避免每格每帧重建渐变）
+    const ml = this.ensureMapLayer();
+    if (ml) ctx.drawImage(ml, 0, 0);
+    // 产生点裂隙动画（数量少，逐帧画）
+    if (this.map.spawns && this.map.spawns.length) {
+      for (const s of this.map.spawns) this.drawSpawn(ctx, s.col * TILE, s.row * TILE);
     }
     // 中央 KJH logo（小幅发光标识，不阻挡实体）
     this.drawKJH(ctx);
@@ -4384,46 +4619,161 @@ const G = {
   },
 
   setupTouchUI() {
+    const ui = document.getElementById('touch-ui');
     const joyMove = document.getElementById('joy-move');
     const joyShoot = document.getElementById('joy-shoot');
     const knobMove = document.getElementById('knob-move');
     const knobShoot = document.getElementById('knob-shoot');
-    const setKnob = (knob, base, dx, dy) => {
-      const maxR = 46;
-      const d = Math.hypot(dx, dy);
-      const r = Math.min(d, maxR);
-      const a = Math.atan2(dy, dx);
-      knob.style.left = '50%'; knob.style.top = '50%';
-      knob.style.transform = 'translate(calc(-50% + ' + (Math.cos(a) * r) + 'px), calc(-50% + ' + (Math.sin(a) * r) + 'px))';
-      return { dx: Math.cos(a) * (d / maxR), dy: Math.sin(a) * (d / maxR) };
-    };
-    const resetKnob = (knob) => { knob.style.left = '50%'; knob.style.top = '50%'; knob.style.transform = 'translate(-50%,-50%)'; };
+    if (!ui || !joyMove || !joyShoot) return;
+    if (this._touchBound) return;
+    this._touchBound = true;
 
-    const bind = (el, cb) => {
-      el.addEventListener('touchstart', (ev) => { ev.preventDefault(); const t = ev.changedTouches[0]; cb('start', t); }, { passive: false });
-      el.addEventListener('touchmove', (ev) => { ev.preventDefault(); const t = ev.changedTouches[0]; cb('move', t); }, { passive: false });
-      el.addEventListener('touchend', (ev) => { ev.preventDefault(); cb('end', null); }, { passive: false });
-      el.addEventListener('touchcancel', (ev) => { ev.preventDefault(); cb('end', null); }, { passive: false });
+    // 动态摇杆：左半屏任意位置按住即生成移动摇杆，右半屏任意位置按住生成瞄准摇杆。
+    // 好处是不用低头找固定圆盘，拇指落在哪，摇杆就在哪 —— 这是手机手感的关键。
+    const mk = (cls) => { const d = document.createElement('div'); d.className = 'touch-zone ' + cls; ui.appendChild(d); return d; };
+    const zL = mk('zone-left'), zR = mk('zone-right');
+
+    const R = 62;                 // 摇杆最大行程（逻辑像素）
+    const DEAD_MOVE = 0.10, DEAD_AIM = 0.12;
+    const JOY = 140;              // 与 CSS 中 .joy 尺寸一致
+
+    const placeJoy = (joy, x, y) => {
+      joy.style.left = (x - JOY / 2) + 'px';
+      joy.style.top = (y - JOY / 2) + 'px';
+      joy.style.right = 'auto'; joy.style.bottom = 'auto';
+      joy.classList.add('is-active');
     };
-    bind(joyMove, (phase, t) => {
-      if (phase === 'start') { this.touch.move.active = true; this.touch.move.id = t.identifier; }
-      else if (phase === 'end') { this.touch.move.active = false; this.touch.move.dx = 0; this.touch.move.dy = 0; resetKnob(knobMove); }
-      else if (phase === 'move' && this.touch.move.active) {
-        const rect = joyMove.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-        this.touch.move = { ...this.touch.move, ...setKnob(knobMove, joyMove, t.clientX - cx, t.clientY - cy) };
+    const homeJoy = (joy, knob) => {
+      joy.classList.remove('is-active');
+      joy.style.left = ''; joy.style.top = ''; joy.style.right = ''; joy.style.bottom = '';
+      knob.style.transform = 'translate(-50%,-50%)';
+    };
+    const driveKnob = (knob, dx, dy) => {
+      const d = Math.hypot(dx, dy);
+      const r = Math.min(d, R);
+      const a = Math.atan2(dy, dx);
+      knob.style.transform = 'translate(calc(-50% + ' + Math.cos(a) * r + 'px), calc(-50% + ' + Math.sin(a) * r + 'px))';
+      return d;
+    };
+
+    let moveId = null, aimId = null;
+    let mo = { x: 0, y: 0 };
+    let ao = { x: 0, y: 0, t: 0, dist: 0 };
+
+    // —— 左：移动 ——
+    zL.addEventListener('touchstart', (ev) => {
+      ev.preventDefault();
+      if (moveId !== null) return;
+      const t = ev.changedTouches[0];
+      moveId = t.identifier; mo = { x: t.clientX, y: t.clientY };
+      placeJoy(joyMove, t.clientX, t.clientY);
+      this.touch.move = { active: true, id: moveId, dx: 0, dy: 0 };
+    }, { passive: false });
+    zL.addEventListener('touchmove', (ev) => {
+      ev.preventDefault();
+      for (const t of ev.changedTouches) {
+        if (t.identifier !== moveId) continue;
+        const dx = t.clientX - mo.x, dy = t.clientY - mo.y;
+        const d = driveKnob(knobMove, dx, dy);
+        const mag = Math.min(d, R) / R;
+        const a = Math.atan2(dy, dx);
+        const on = mag > DEAD_MOVE;
+        this.touch.move = { active: on, id: moveId, dx: on ? Math.cos(a) * mag : 0, dy: on ? Math.sin(a) * mag : 0 };
       }
-      this.input.moveX = this.touch.move.dx || 0; this.input.moveY = this.touch.move.dy || 0;
-    });
-    bind(joyShoot, (phase, t) => {
-      if (phase === 'start') { this.touch.shoot.active = true; this.touch.shoot.id = t.identifier; }
-      else if (phase === 'end') { this.touch.shoot.active = false; this.touch.shoot.dx = 0; this.touch.shoot.dy = 0; resetKnob(knobShoot); }
-      else if (phase === 'move' && this.touch.shoot.active) {
-        const rect = joyShoot.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-        this.touch.shoot = { ...this.touch.shoot, ...setKnob(knobShoot, joyShoot, t.clientX - cx, t.clientY - cy) };
+    }, { passive: false });
+    const endMove = (ev) => {
+      for (const t of ev.changedTouches) {
+        if (t.identifier !== moveId) continue;
+        moveId = null;
+        this.touch.move = { active: false, id: null, dx: 0, dy: 0 };
+        homeJoy(joyMove, knobMove);
       }
-    });
+    };
+    zL.addEventListener('touchend', (ev) => { ev.preventDefault(); endMove(ev); }, { passive: false });
+    zL.addEventListener('touchcancel', (ev) => { ev.preventDefault(); endMove(ev); }, { passive: false });
+
+    // —— 右：瞄准 / 持续开火（轻点 = 朝点击位置打一发） ——
+    zR.addEventListener('touchstart', (ev) => {
+      ev.preventDefault();
+      if (aimId !== null) return;
+      const t = ev.changedTouches[0];
+      aimId = t.identifier; ao = { x: t.clientX, y: t.clientY, t: performance.now(), dist: 0 };
+      placeJoy(joyShoot, t.clientX, t.clientY);
+      this.touch.shoot = { active: false, id: aimId, dx: 0, dy: 0 };
+    }, { passive: false });
+    zR.addEventListener('touchmove', (ev) => {
+      ev.preventDefault();
+      for (const t of ev.changedTouches) {
+        if (t.identifier !== aimId) continue;
+        const dx = t.clientX - ao.x, dy = t.clientY - ao.y;
+        const d = driveKnob(knobShoot, dx, dy);
+        ao.dist = Math.max(ao.dist, d);
+        const mag = Math.min(d, R) / R;
+        const a = Math.atan2(dy, dx);
+        const on = mag > DEAD_AIM;
+        this.touch.shoot = { active: on, id: aimId, dx: on ? Math.cos(a) * mag : 0, dy: on ? Math.sin(a) * mag : 0 };
+      }
+    }, { passive: false });
+    const endAim = (ev) => {
+      for (const t of ev.changedTouches) {
+        if (t.identifier !== aimId) continue;
+        aimId = null;
+        const wasTap = (performance.now() - ao.t) < 220 && ao.dist < 16;
+        this.touch.shoot = { active: false, id: null, dx: 0, dy: 0 };
+        homeJoy(joyShoot, knobShoot);
+        // 轻点：朝该点方向补一发，解决"点了没反应"的手感问题
+        if (wasTap && this.state === 'playing' && this.player && this.player.alive) {
+          const wx = this.camera.x + t.clientX, wy = this.camera.y + t.clientY;
+          const ang = Math.atan2(wy - this.player.cy, wx - this.player.cx);
+          this.player.aim = ang; this.player.turret = ang;
+          this.playerShoot(ang);
+        }
+      }
+    };
+    zR.addEventListener('touchend', (ev) => { ev.preventDefault(); endAim(ev); }, { passive: false });
+    zR.addEventListener('touchcancel', (ev) => { ev.preventDefault(); endAim(ev); }, { passive: false });
+
+    // —— 触控蓄力炮按钮：按住蓄力、松开发射（补齐手机端缺失的蓄力开火） ——
+    const chargeBtn = document.getElementById('t-charge');
+    if (chargeBtn) {
+      const cstart = (ev) => {
+        ev.preventDefault();
+        if (this.state !== 'playing' || this.paused || !this.player || !this.player.alive) return;
+        this.charge.on = true; this.charge.t = 0;
+        chargeBtn.classList.add('on');
+      };
+      const cend = (ev) => {
+        ev.preventDefault();
+        if (!this.charge || !this.charge.on) return;
+        const held = this.charge.t;
+        this.charge.on = false; this.charge.t = 0;
+        chargeBtn.classList.remove('on'); chargeBtn.classList.remove('full');
+        chargeBtn.style.setProperty('--p', 0);
+        if (held >= 0.5 && this.state === 'playing' && !this.paused) this.fireChargeShot(held);
+      };
+      chargeBtn.addEventListener('touchstart', cstart, { passive: false });
+      chargeBtn.addEventListener('touchend', cend, { passive: false });
+      chargeBtn.addEventListener('touchcancel', cend, { passive: false });
+      // 桌面/触屏笔兜底
+      chargeBtn.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') cstart(e); });
+      chargeBtn.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') cend(e); });
+    }
+
+    // —— 横屏引导 ——
+    const rhSkip = document.getElementById('rh-skip');
+    if (rhSkip) rhSkip.addEventListener('click', () => { this._rotateSkip = true; this.updateOrientationGate(); });
+    this.updateOrientationGate();
+    window.addEventListener('orientationchange', () => { setTimeout(() => { this.resize(); this.updateOrientationGate(); }, 260); });
+    window.addEventListener('resize', () => this.updateOrientationGate());
+  },
+
+  // 手机竖屏时提示横过来（点了"先竖屏玩"就先放行，下次切回横屏再竖回来会重新提示）
+  updateOrientationGate() {
+    if (!this.touchMode) { document.body.classList.remove('rotate-needed'); return; }
+    const portrait = window.innerHeight > window.innerWidth;
+    const need = portrait && !this._rotateSkip && this.state === 'playing';
+    document.body.classList.toggle('rotate-needed', need);
+    if (!portrait) this._rotateSkip = false;   // 已经横过来，重置跳过标记
   },
 
   // ---------- UI 绑定 ----------

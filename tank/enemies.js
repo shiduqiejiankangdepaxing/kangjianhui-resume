@@ -218,9 +218,13 @@ function chargerUpdate(e, dt, g) {
     if (g.enemyFleeCheck(e)) { e.updateAim(dt); e.step(dt); return; }
     const dx = p.cx - e.cx, dy = p.cy - e.cy;
     const L = Math.hypot(dx, dy) || 1;
-    // 距离玩家很近时立即自爆
+    // 距离玩家很近时立即自爆：把玩家撞飞一大段（比玩家肘击的击退更远），并用橙红冲击特效区分
     if (L < TILE * 1.2) {
       g.damagePlayer(3, e);
+      if (p.alive) {
+        g.knockbackEntity(p, dx / L, dy / L, TILE * 4.6);
+        g.shoveFx(p.cx, p.cy, dx / L, dy / L, 'enemy');
+      }
       e.die();
       e.updateAim(dt);
       return;
@@ -393,12 +397,12 @@ function beaconUpdate(e, dt, g) {
 /* ---------------- 小Boss：集群督军 ---------------- */
 function overseerUpdate(e, dt, g) {
   if (!e.updateEnemy(dt)) return;
-  if (e.stunT > 0) return;   // 眩晕期间无法行动
   const p = g.player;
-  // 冷却初始化
+  // 冷却初始化 + 始终递减（眩晕也走时间，避免恢复后瞬间连放同一招）
   e.cd.summon = e.cd.summon ?? 0;
   e.cd.pulse = e.cd.pulse ?? 4;
   e.cd.summon -= dt; e.cd.pulse -= dt;
+  if (e.stunT > 0) { e.state = 'idle'; return; }   // 眩晕期间无法行动
   // 重力震荡脉冲：玩家3格内
   if (p && p.alive && Math.hypot(p.cx - e.cx, p.cy - e.cy) < TILE * 3 && e.cd.pulse <= 0) {
     g.bossSkill(e, 'pulse', '集群督军');
@@ -452,11 +456,11 @@ function overseerUpdate(e, dt, g) {
 /* ---------------- 小Boss：裂境泰坦-次元先锋 ---------------- */
 function phantomUpdate(e, dt, g) {
   if (!e.updateEnemy(dt)) return;
-  if (e.stunT > 0) return;   // 眩晕期间无法行动
   const p = g.player;
   e.cd.blink = e.cd.blink ?? 7;   // 出场自带有免费释放
   e.cd.barrage = e.cd.barrage ?? 4;
   e.cd.blink -= dt; e.cd.barrage -= dt;
+  if (e.stunT > 0) { e.state = 'idle'; return; }   // 眩晕期间无法行动（冷却照常走）
   // 永久半透明 + 受击显形
   e.alpha = 0.5 + (e.flash > 0 ? 0.5 : 0);
   // 穿甲弹幕齐射（中距离）
@@ -474,7 +478,8 @@ function phantomUpdate(e, dt, g) {
     e.barrageT -= dt;
     const count = e.hp < e.maxHp * 0.4 ? 16 : 8;
     if (e.barrageT <= 0) {
-      e.barrageT = e.stateTimer / (count / 2); // 均匀散弹
+      // 间隔必须有个下限：stateTimer 接近 0 时旧算法会算出负数间隔，导致一帧内倾泻十几发
+      e.barrageT = Math.max(0.07, e.stateTimer / (count / 2));
       if (p && p.alive) {
         for (let i = 0; i < 2; i++) {
           const a = Math.atan2(p.cy - e.cy, p.cx - e.cx) + (Math.random() - 0.5) * 0.8;
@@ -506,11 +511,23 @@ function phantomUpdate(e, dt, g) {
 /* ---------------- 小Boss：奔袭泰坦-四重冲锤 ---------------- */
 function raiderUpdate(e, dt, g) {
   if (!e.updateEnemy(dt)) return;
-  if (e.stunT > 0) { e.state = 'idle'; return; }   // 眩晕期间无法行动，解除冲刺蓄力/冲撞
   const p = g.player;
   e.cd.chain = e.cd.chain ?? 2;     // 出场自带1次释放机会（短暂到场后即触发）
   e.cd.volley = e.cd.volley ?? 0;
+  // 冷却必须在眩晕/冲撞分支之前统一递减：
+  // 旧版眩晕时提前 return，导致 cd 不递减，恢复后立刻再次进入四重冲锤，看起来"只会一个技能"
   e.cd.chain -= dt; e.cd.volley -= dt;
+
+  if (e.stunT > 0) {
+    // 眩晕打断四重冲锤：终止连段并补足冷却，避免恢复后无限重复同一个技能
+    if (e.state === 'warn' || e.state === 'dash') {
+      e.state = 'idle'; e.stateTimer = 0; e.chainTimer = 0; e.chainSeg = 0;
+      e._chainHit = true; e._chainAllyHit = true;
+      e.cd.chain = Math.max(e.cd.chain, 8);
+    }
+    e.state = 'idle';
+    return;
+  }
 
   // —— 四重连环冲 状态机 ——
   if (e.state === 'warn') {
@@ -539,10 +556,12 @@ function raiderUpdate(e, dt, g) {
     const c0 = Math.floor(e.x / TILE), r0 = Math.floor(e.y / TILE);
     const c1 = Math.floor((e.x + e.w) / TILE), r1 = Math.floor((e.y + e.h) / TILE);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) g.map.destroyTile(c, r, true);
-    // 撞击玩家：爆炸伤害3点（每段仅一次）
+    // 撞击玩家：爆炸伤害3点（每段仅一次），并把玩家远远撞飞（幅度大于肘击）
     if (p && p.alive && !e._chainHit && g.collide(e, p)) {
       e._chainHit = true;
       g.damagePlayer(3, e);
+      g.knockbackEntity(p, e.chainVX, e.chainVY, TILE * 5.5);
+      g.shoveFx(p.cx, p.cy, e.chainVX, e.chainVY, 'enemy');
       g.explodeFx(p.cx, p.cy, TILE * 1.2, '#ff7a3c');
       g.shake = Math.max(g.shake, 8);
     }

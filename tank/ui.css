@@ -137,6 +137,19 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offse
   backdrop-filter:blur(2px);
   -webkit-backdrop-filter:blur(2px);
 }
+/* 通关第5关后：主菜单换成「破晓母港」暖色底 */
+body[data-menu-stage="1"] .screen--menu{
+  background:
+    linear-gradient(90deg,rgba(12,6,4,.88) 0%,rgba(18,9,5,.6) 38%,rgba(46,20,7,.14) 72%,rgba(14,7,4,.42) 100%),
+    linear-gradient(180deg,rgba(14,8,5,.5),rgba(30,14,6,.78));
+}
+/* 进入第6关后：在破晓基础上叠加「裂隙余波」紫调 */
+body[data-menu-stage="2"] .screen--menu{
+  background:
+    linear-gradient(90deg,rgba(10,5,10,.86) 0%,rgba(20,9,18,.58) 38%,rgba(58,22,40,.14) 72%,rgba(16,7,12,.4) 100%),
+    radial-gradient(120% 90% at 82% 12%,rgba(120,60,190,.18),transparent 55%),
+    linear-gradient(180deg,rgba(14,6,14,.5),rgba(34,12,20,.8));
+}
 .menu-shell{
   position:relative;display:flex;flex-direction:column;width:100%;max-width:1520px;
   min-height:100dvh;margin:0 auto;
@@ -408,23 +421,62 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offse
 #titan-vignette{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 42%,rgba(135,0,25,.48) 100%);}
 
 /* 触控 */
-#touch-ui{position:absolute;inset:0;pointer-events:none;display:none;z-index:9;}
+#touch-ui{position:absolute;inset:0;pointer-events:none;display:none;z-index:9;touch-action:none;}
 #touch-ui.on{display:block;}
-.joy{position:absolute;width:132px;height:132px;border-radius:50%;pointer-events:auto;background:rgba(3,12,20,.32);}
-.joy .base{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(127,213,236,.34);box-shadow:inset 0 0 30px rgba(68,217,255,.06),0 0 28px rgba(68,217,255,.08);}
+/* 动态摇杆：左右半屏即触控区，拇指落在哪摇杆就出现在哪 */
+.touch-zone{position:absolute;top:0;bottom:0;width:50%;pointer-events:auto;z-index:1;touch-action:none;}
+.touch-zone.zone-left{left:0;}
+.touch-zone.zone-right{right:0;}
+.joy{position:absolute;width:140px;height:140px;border-radius:50%;pointer-events:none;background:rgba(3,12,20,.28);z-index:2;opacity:.62;transition:opacity .12s ease;}
+.joy.is-active{opacity:1;background:rgba(3,12,20,.44);}
+.joy .base{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(127,213,236,.34);box-shadow:inset 0 0 26px rgba(68,217,255,.06);}
 .joy .base::before,.joy .base::after{content:"";position:absolute;background:rgba(127,213,236,.22);}
 .joy .base::before{left:50%;top:18px;bottom:18px;width:1px;}
 .joy .base::after{top:50%;left:18px;right:18px;height:1px;}
 .joy .knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle at 34% 30%,#dffbff,#2b9ec5);box-shadow:0 0 24px rgba(115,241,255,.45);}
-#joy-move{left:calc(20px + var(--safe-left));bottom:calc(24px + var(--safe-bottom));}
-#joy-shoot{right:calc(20px + var(--safe-right));bottom:calc(24px + var(--safe-bottom));}
-#t-skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(176px + var(--safe-bottom));display:grid;grid-template-columns:repeat(4,48px);gap:6px;pointer-events:none;}
-#t-skillbar .sk{position:relative;width:48px;height:48px;border:1px solid var(--line-2);background:rgba(5,17,27,.84);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:8px;color:var(--text-2);pointer-events:auto;overflow:hidden;}
+#joy-move{left:calc(18px + var(--safe-left));bottom:calc(22px + var(--safe-bottom));}
+#joy-shoot{right:calc(18px + var(--safe-right));bottom:calc(22px + var(--safe-bottom));}
+#t-skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(186px + var(--safe-bottom));display:grid;grid-template-columns:repeat(4,52px);gap:7px;pointer-events:none;z-index:4;}
+#t-skillbar .sk{position:relative;width:52px;height:52px;border:1px solid var(--line-2);background:rgba(5,17,27,.84);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:8px;color:var(--text-2);pointer-events:auto;overflow:hidden;}
 #t-skillbar .sk .ico{font-size:16px;color:var(--cyan);}
 #t-skillbar .sk .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);}
 #t-skillbar .sk .cdt{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-family:var(--mono);font-size:8px;color:var(--amber);}
 #t-skillbar .sk.locked{opacity:.34;filter:grayscale(1);}
 #t-skillbar .sk.ready{border-color:rgba(115,241,255,.6);}
+
+/* 触控版蓄力炮按钮：按住蓄力，松开发射（与桌面鼠标一致） */
+#t-charge{position:absolute;right:calc(18px + var(--safe-right));bottom:calc(178px + var(--safe-bottom));width:66px;height:66px;border-radius:50%;border:1px solid rgba(115,241,255,.42);background:rgba(6,18,28,.74);color:var(--cyan);pointer-events:auto;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:9px;letter-spacing:.08em;}
+#t-charge .ico{font-size:18px;line-height:1;}
+#t-charge .lbl{font-family:var(--mono);font-size:8px;color:rgba(190,240,255,.8);}
+#t-charge .ring{position:absolute;inset:-3px;border-radius:50%;pointer-events:none;
+  background:conic-gradient(var(--cyan) calc(var(--p,0) * 1%), rgba(115,241,255,.10) 0);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));}
+#t-charge.on{border-color:var(--cyan);box-shadow:0 0 22px rgba(115,241,255,.45);}
+#t-charge.full .ring{background:conic-gradient(#fff calc(var(--p,0) * 1%), rgba(255,255,255,.14) 0);}
+
+/* 横屏建议遮罩 */
+#rotate-hint{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(2,6,10,.94);padding:24px;text-align:center;}
+body.rotate-needed #rotate-hint{display:grid;}
+#rotate-hint .rh-box{max-width:320px;display:flex;flex-direction:column;gap:10px;align-items:center;}
+#rotate-hint .rh-icon{font-family:var(--mono);font-size:44px;color:var(--cyan);animation:rh-spin 2.4s linear infinite;}
+@keyframes rh-spin{0%,60%{transform:rotate(0)}80%,100%{transform:rotate(90deg)}}
+#rotate-hint b{font-size:18px;letter-spacing:.06em;}
+#rotate-hint span{font-size:12px;line-height:1.7;color:var(--text-2);}
+#rotate-hint button{margin-top:6px;padding:10px 16px;border:1px solid var(--line-2);color:var(--text-2);font-size:12px;}
+
+/* 手机横屏：技能栏压成一行、摇杆缩小，保证视野与手感 */
+@media (orientation: landscape) and (pointer: coarse){
+  .joy{width:118px;height:118px;}
+  .joy .knob{width:48px;height:48px;}
+  #joy-move{left:calc(12px + var(--safe-left));bottom:calc(10px + var(--safe-bottom));}
+  #joy-shoot{right:calc(12px + var(--safe-right));bottom:calc(10px + var(--safe-bottom));}
+  #t-skillbar{grid-template-columns:repeat(2,44px);gap:6px;left:auto;right:calc(142px + var(--safe-right));transform:none;bottom:calc(10px + var(--safe-bottom));}
+  #t-skillbar .sk{width:42px;height:42px;font-size:7px;}
+  #t-skillbar .sk .ico{font-size:14px;}
+  #t-charge{width:58px;height:58px;bottom:calc(136px + var(--safe-bottom));right:calc(14px + var(--safe-right));}
+  #hud-bosshp{top:calc(48px + var(--safe-top));}
+}
 
 /* 暂停 / 新敌人 */
 #pause-overlay,#screen-newenemy{z-index:12;}
@@ -475,7 +527,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offse
   #hud-timer{top:calc(60px + var(--safe-top));font-size:8px;}
   #hud-buffs{display:none;}
   #keyhint{display:none;}
-  #t-skillbar{bottom:calc(172px + var(--safe-bottom));}
+  #t-skillbar{bottom:calc(182px + var(--safe-bottom));}
 }
 @media (max-width: 400px){
   .brand-mark{width:38px;height:38px;font-size:13px;}
@@ -484,10 +536,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offse
   .hero-en{font-size:10px;letter-spacing:.24em;}
   .eyebrow{font-size:8px;}
   .sheet-title{font-size:28px;}
-  #t-skillbar{grid-template-columns:repeat(4,42px);gap:5px;}
-  #t-skillbar .sk{width:42px;height:42px;}
-  .joy{width:118px;height:118px;}
-  .joy .knob{width:46px;height:46px;}
+  #t-skillbar{grid-template-columns:repeat(4,46px);gap:5px;bottom:calc(178px + var(--safe-bottom));}
+  #t-skillbar .sk{width:46px;height:46px;}
+  .joy{width:126px;height:126px;}
+  .joy .knob{width:50px;height:50px;}
   #hud .hud-id-copy{display:none;}
 }
 @media (max-height: 620px) and (orientation: landscape){
