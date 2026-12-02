@@ -94,7 +94,7 @@ const SKILL_DISPLAY = { summon: '邪恶聚集', doom: '末日反扑', pulse: '�
 const LEVELS = {
   1: {
     id: 1, name: '小行星前哨', goal: '保护星核存活', core: true, coreHp: 5, music: '12.mp3',
-    spawnPoints: 1, big: false,
+    spawnPoints: 4, big: false,
     waves: [
       { list: ['grunt','grunt'], flag: false },                                          // 侦察兵试手
       { list: ['grunt','grunt','grunt','grunt'], flag: false },                          // 小队渗透
@@ -105,7 +105,7 @@ const LEVELS = {
   },
   2: {
     id: 2, name: '轨道空间站', goal: '保护星核存活', core: true, coreHp: 5, music: '12.mp3',
-    spawnPoints: 2, big: false,
+    spawnPoints: 6, big: false,
     waves: [
       { list: ['grunt','grunt','heavy','heavy','heavy','bomber'], flag: false, announce: 'bomber' },
       { list: ['shifter','shifter','grunt','grunt','grunt','heavy'], flag: false, announce: 'shifter' },   // 裂隙穿梭者登场
@@ -117,7 +117,7 @@ const LEVELS = {
   },
   3: {
     id: 3, name: '月球锚点', goal: '坚持所有波次', core: true, coreHp: 30, music: '34.mp3',
-    spawnPoints: 4, big: false, coreCenter: true,  // 星核居中，产生点位于东西南北四面
+    spawnPoints: 10, big: false, coreCenter: true,  // 星核居中，产生点位于东西南北四面
     waves: [
       { list: ['heavy','heavy','heavy','sniper','bomber','bomber','bomber'], flag: false, announce: 'sniper' },
       { list: ['charger','charger','charger','sniper','sniper','heavy','heavy'], flag: false, announce: 'charger' },   // 陨星冲锋者

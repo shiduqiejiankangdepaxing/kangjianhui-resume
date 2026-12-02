@@ -179,7 +179,7 @@ class GameMap {
       }
     }
 
-    // 第3关特殊布局：星核位于地图正中央，敌人产生点位于东西南北四面，营造大军压境感
+    // 第3关特殊布局：星核位于地图正中央，敌人产生点围绕东西南北四面 + 四角，营造大军压境感
     if (lv.coreCenter) {
       const cc = Math.floor(C / 2), cr = Math.floor(R / 2);
       this.coreSpawn = { col: cc, row: cr };
@@ -189,13 +189,22 @@ class GameMap {
       // 玩家出生（星核正下方一格）
       const pr = cr + 1;
       this.playerSpawn = { col: cc, row: pr };
-      // 4个产生点：北/南（上下居中对齐）、东/西（左右居中对齐）
+      // 产生点：正东南西北居中 + 两侧补充 + 四角，共 10 个，避免同一波敌人全从一个点挤出
+      const off = Math.max(3, Math.floor(C / 6));   // 同一边相邻产生点间距
       this.spawns = [
-        { col: cc, row: 1 },        // 北
-        { col: C - 2, row: cr },    // 东
-        { col: cc, row: R - 2 },    // 南
-        { col: 1, row: cr }         // 西
+        { col: cc - off, row: 1 }, { col: cc, row: 1 }, { col: cc + off, row: 1 },          // 北 ×3
+        { col: cc - off, row: R - 2 }, { col: cc, row: R - 2 }, { col: cc + off, row: R - 2 }, // 南 ×3
+        { col: C - 2, row: cr - 2 }, { col: C - 2, row: cr + 2 },                          // 东 ×2
+        { col: 1, row: cr - 2 }, { col: 1, row: cr + 2 }                                   // 西 ×2
       ];
+      const seen = new Set();
+      this.spawns = this.spawns.filter(s => {
+        s.col = clamp(s.col, 1, C - 2); s.row = clamp(s.row, 1, R - 2);
+        const k = s.col + ',' + s.row;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
       for (const s of this.spawns) this.grid[s.row][s.col] = 4;
       // 清空产生点周围
       for (const s of this.spawns)
@@ -213,18 +222,23 @@ class GameMap {
       return;
     }
 
-    // 敌人产生点（1/2/3关）
+    // 敌人产生点（1/2关）：全部位于地图上边缘，沿横轴均匀铺开
     if (lv.spawnPoints > 0) {
-      const gap = Math.floor(C / (lv.spawnPoints + 1));
-      for (let i = 0; i < lv.spawnPoints; i++) {
-        const c = gap * (i + 1);
+      const n = lv.spawnPoints;
+      const seen = new Set();
+      for (let i = 0; i < n; i++) {
+        // 均匀分布：(i+1)/(n+1) 位置，避免贴边
+        const c = clamp(Math.round((i + 1) * (C - 1) / (n + 1)), 1, C - 2);
         const r = 1;
+        const k = c + ',' + r;
+        if (seen.has(k)) continue;
+        seen.add(k);
         this.spawns.push({ col: c, row: r });
         this.grid[r][c] = 4;
         // 清空周围
         for (let rr = r - 1; rr <= r + 1 && rr >= 0 && rr < R; rr++)
-          for (let cc = c - 1; cc <= c + 1 && cc >= 0 && cc < C; cc++)
-            if (this.grid[rr][cc] === 1 || this.grid[rr][cc] === 2) this.grid[rr][cc] = 0;
+          for (let cc2 = c - 1; cc2 <= c + 1 && cc2 >= 0 && cc2 < C; cc2++)
+            if (this.grid[rr][cc2] === 1 || this.grid[rr][cc2] === 2) this.grid[rr][cc2] = 0;
       }
     }
 
@@ -691,10 +705,23 @@ const G = {
         else if (side === 2) { x = cam.x - margin + Math.random() * (W + margin * 2); y = cam.y + H + margin; }
         else { x = cam.x - margin; y = cam.y - margin + Math.random() * (H + margin * 2); }
       }
-      // 1/2/3关：从产生点
+      // 1/2/3关：从产生点挑「当前最不拥挤」的一个，避免同一波敌人全从一个点挤成一坨
       else if (this.map.spawns.length) {
-        const sp = this.map.spawns[Math.random() * this.map.spawns.length | 0];
+        let candList = [], bestCount = Infinity;
+        for (const sp of this.map.spawns) {
+          const sx = (sp.col + 0.5) * TILE, sy = (sp.row + 0.5) * TILE;
+          let n = 0;
+          for (const e of this.enemies) if (e.alive && Math.hypot(e.cx - sx, e.cy - sy) < TILE * 2.4) n++;
+          for (const ps of this.pendingSpawns) if (Math.hypot(ps.x + ps.w / 2 - sx, ps.y + ps.h / 2 - sy) < TILE * 2.4) n++;
+          if (n < bestCount) { bestCount = n; candList = [sp]; }
+          else if (n === bestCount) candList.push(sp);
+        }
+        const sp = candList.length ? candList[Math.random() * candList.length | 0] : this.map.spawns[0];
         x = (sp.col + 0.5) * TILE; y = (sp.row + 0.5) * TILE;
+        // 沿产生点方向做少量错位，进一步减少重叠（上/下边缘横向错位，左右边缘纵向错位）
+        const jitter = TILE * 0.45;
+        if (sp.row <= 1 || sp.row >= this.map.rows - 2) x += rand(-jitter, jitter);
+        else y += rand(-jitter, jitter);
       }
       else { x = TILE * 2; y = TILE; }
       const pos = this.clampToMap(x, y);
@@ -815,10 +842,13 @@ const G = {
     const lv = this.level;
     // 只计算"敌人"的3s预警（友军援军会持续补员，其1s预警不算推进，否则第5/6关波次会被永久卡死）
     const pending = this.pendingSpawns.filter(p => !p.ally).length;
-    // 场上所有敌人（含仍在播放死亡爆炸动画、尚未被移除的）全部清除后才判定，避免Boss死亡瞬间提前通关
-    const gone = this.enemies.length === 0;
+    // 普通关：场上所有敌人（含仍在播放死亡爆炸动画、尚未被移除的）全部清除后才判定，避免Boss死亡瞬间提前通关
+    // Boss关（第5关）：小Boss一进入死亡动画就算"已清"，立刻推进下一波，不用干等 5 秒爆炸动画播完
+    const gone = this.level.bossLevel
+      ? !this.enemies.some(e => e.alive)   // 已死（含播放死亡动画中）的不再阻塞推进
+      : this.enemies.length === 0;
     if (this.level.endless) {
-      if (this.spawnQueue.length === 0 && pending === 0 && gone) this.nextEndlessWave();
+      if (this.spawnQueue.length === 0 && pending === 0 && this.enemies.length === 0) this.nextEndlessWave();
       return;
     }
     if (this.spawnQueue.length === 0 && pending === 0 && gone) {
