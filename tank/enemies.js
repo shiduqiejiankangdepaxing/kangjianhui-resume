@@ -52,6 +52,10 @@ class Enemy {
   // 被玩家子弹打中
   hit(dmg) {
     if (!this.alive) return;
+    // 虚空光环使的减伤光环：3 格内友军每次受击 -1 伤害（至少 1），光环使本人不受益
+    if (!this.haloGiver && this.haloUntil && this.haloUntil > performance.now()) {
+      dmg = Math.max(1, dmg - 1);
+    }
     this.hp -= dmg;
     this.flash = 0.12;
     // 锁血下限（仅泰坦过渡阶段 hpFloor=400，此期间无法被打到更低）
@@ -135,6 +139,22 @@ class Enemy {
   updateEnemy(dt) {
     if (!this.alive) { this.deadTimer -= dt; return false; }
     if (this.flash > 0) this.flash -= dt;
+    // 平滑击退：按速度连续推退（而不是瞬移一格），撞墙即停
+    if (this.knockT > 0) {
+      this.knockT -= dt;
+      const sp = TILE * this.knockSpeed * dt;
+      const moved = this.game.moveEntity(this, this.knockVX * sp, this.knockVY * sp, false, true);
+      if (!moved) this.knockT = 0;
+      // 击退期间的拖影尘土
+      if (Math.random() < 0.5) {
+        this.game.particles.push({
+          x: this.cx - this.knockVX * this.w * 0.3 + rand(-4, 4),
+          y: this.cy - this.knockVY * this.h * 0.3 + rand(-4, 4),
+          vx: -this.knockVX * rand(1, 3), vy: -this.knockVY * rand(1, 3),
+          life: 0.32, max: 0.32, color: '#cfe9ff', size: rand(1.4, 2.8), type: 'spark'
+        });
+      }
+    }
     if (this.tauntTimer > 0) { this.tauntTimer -= dt; if (this.tauntTimer <= 0) this.taunt = null; }
     if (this.slow > 0) this.slow -= dt;
     if (this.stunT > 0) this.stunT -= dt;
@@ -222,7 +242,7 @@ function chargerUpdate(e, dt, g) {
     if (L < TILE * 1.2) {
       g.damagePlayer(3, e);
       if (p.alive) {
-        g.knockbackEntity(p, dx / L, dy / L, TILE * 4.6);
+        g.shovePlayer(p, dx / L, dy / L, TILE * 4.6, 0.34, '陨星冲锋者');
         g.shoveFx(p.cx, p.cy, dx / L, dy / L, 'enemy');
       }
       e.die();
@@ -394,6 +414,98 @@ function beaconUpdate(e, dt, g) {
 }
 
 
+/* ---------------- 基础兵种：分裂孢子 ---------------- */
+function splitterUpdate(e, dt, g) {
+  // 移动比普通兵更慢，靠"死了分裂"施压，不开火
+  if (!e.updateEnemy(dt)) return;
+  const p = g.player;
+  const core = (g.core && g.core.alive) ? g.core : null;
+  let target = (p && p.alive) ? p : core;
+  if (core && p && p.alive) {
+    const dc = Math.hypot(core.cx - e.cx, core.cy - e.cy);
+    const dp = Math.hypot(p.cx - e.cx, p.cy - e.cy);
+    if (dc < dp) target = core;
+  }
+  if (target) { if (e.randomDir <= 0) e.facePoint(target.cx, target.cy); }
+  else if (Math.random() < 0.02) e.desiredDir = Math.random() * 4 | 0;
+  e.updateAim(dt);
+  e.step(dt);
+  // 贴脸自爆式啃咬（少量伤害），主要威胁来自死亡分裂
+  if (p && p.alive && g.collide(e, p) && (e.biteCd || 0) <= 0) {
+    e.biteCd = 1.2;
+    g.damagePlayer(1, e);
+  }
+  if (e.biteCd > 0) e.biteCd -= dt;
+}
+
+/* ---------------- 基础兵种：虚空光环使 ---------------- */
+function haloUpdate(e, dt, g) {
+  if (!e.updateEnemy(dt)) return;
+  const p = g.player;
+  // 光环：给 3 格内其他敌军加 1 点伤害减免（自身不享受），由 Enemy.hit 读取 haloUntil
+  const until = performance.now() + 220;
+  e.haloGiver = true;
+  for (const o of g.enemies) {
+    if (o === e || !o.alive) continue;
+    if (Math.hypot(o.cx - e.cx, o.cy - e.cy) < TILE * 3) o.haloUntil = until;
+  }
+  // 游走：保持在友军群后方，不主动贴脸
+  if (p && p.alive) {
+    const d = Math.hypot(p.cx - e.cx, p.cy - e.cy);
+    if (d < TILE * 4) {
+      const ax = (e.cx - p.cx) / (d || 1), ay = (e.cy - p.cy) / (d || 1);
+      e.desiredDir = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 1 : 3) : (ay > 0 ? 2 : 0);
+    } else if (e.randomDir <= 0) e.facePoint(p.cx, p.cy);
+  }
+  e.updateAim(dt);
+  e.step(dt);
+}
+
+/* ---------------- 基础兵种：回旋刃者 ---------------- */
+function ripperUpdate(e, dt, g) {
+  if (!e.updateEnemy(dt)) return;
+  const p = g.player;
+  const core = (g.core && g.core.alive) ? g.core : null;
+  let target = (p && p.alive) ? p : core;
+  if (target) { if (e.randomDir <= 0) e.facePoint(target.cx, target.cy); }
+  else if (Math.random() < 0.02) e.desiredDir = Math.random() * 4 | 0;
+  e.updateAim(dt);
+  e.step(dt);
+  e.shootTimer -= dt;
+  if (e.shootTimer <= 0 && target && !g.enemyFleeCheck(e)) {
+    const a = Math.atan2(target.cy - e.cy, target.cx - e.cx);
+    g.enemyShoot(e, a, 1, { boomerang: true, speed: 6.4, color: '#66d9ff', r: 5 });
+    e.shootTimer = (2.0 + Math.random() * 0.8) / (g.diff || 1);
+  }
+}
+
+/* ---------------- 基础兵种：星核屠夫 ---------------- */
+function siegerUpdate(e, dt, g) {
+  if (!e.updateEnemy(dt)) return;
+  const core = (g.core && g.core.alive) ? g.core : null;
+  const p = g.player;
+  // 有星核就只扑星核；没有星核的关卡（4/5/6）才转为强攻玩家
+  const target = core || ((p && p.alive) ? p : null);
+  if (target) {
+    if (e.randomDir <= 0) e.facePoint(target.cx, target.cy);
+    e.updateAim(dt);
+    e.step(dt);
+    if (core && Math.hypot(core.cx - e.cx, core.cy - e.cy) < TILE * 1.1) {
+      g.damageCore(4);                       // 撞上星核：4 点核心伤害（普通兵的两倍压力）
+      g.explodeFx(e.cx, e.cy, TILE * 1.4, '#ff6b6b');
+      g.shake = Math.max(g.shake, 10);
+      g.banner('星核屠夫自爆撞击星核！', 'small danger');
+      e.die();
+      return;
+    }
+    if (!core && p && p.alive && g.collide(e, p)) {
+      g.damagePlayer(3, e);
+      e.die();
+      return;
+    }
+  }
+}
+
 /* ---------------- 小Boss：集群督军 ---------------- */
 function overseerUpdate(e, dt, g) {
   if (!e.updateEnemy(dt)) return;
@@ -560,7 +672,7 @@ function raiderUpdate(e, dt, g) {
     if (p && p.alive && !e._chainHit && g.collide(e, p)) {
       e._chainHit = true;
       g.damagePlayer(3, e);
-      g.knockbackEntity(p, e.chainVX, e.chainVY, TILE * 5.5);
+      g.shovePlayer(p, e.chainVX, e.chainVY, TILE * 5.5, 0.36, '四重冲锤');
       g.shoveFx(p.cx, p.cy, e.chainVX, e.chainVY, 'enemy');
       g.explodeFx(p.cx, p.cy, TILE * 1.2, '#ff7a3c');
       g.shake = Math.max(g.shake, 8);
@@ -825,6 +937,7 @@ const ENEMY_UPDATER = {
   grunt: gruntUpdate, heavy: heavyUpdate, sniper: sniperUpdate, charger: chargerUpdate,
   shifter: shifterUpdate, bomber: bomberUpdate,
   mortar: mortarUpdate, lancer: lancerUpdate, weaver: weaverUpdate, beacon: beaconUpdate,
+  splitter: splitterUpdate, halo: haloUpdate, ripper: ripperUpdate, sieger: siegerUpdate,
   overseer: overseerUpdate, phantom: phantomUpdate, raider: raiderUpdate, titan: titanUpdate
 };
 

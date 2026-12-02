@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#04070c">
 <title>苍穹铁壁：星际远征 · TANK FORTRESS</title>
-<link rel="stylesheet" href="ui.css?v=75">
+<link rel="stylesheet" href="ui.css?v=77">
 </head>
 <body>
 <canvas id="game" aria-label="苍穹铁壁游戏画面"></canvas>
@@ -83,6 +83,7 @@
             <button class="command-link" data-nav="skills">技能图鉴 <em>SKILLS ↗</em></button>
             <button class="command-link" data-nav="enemies">敌人图鉴 <em>ENEMIES ↗</em></button>
             <button class="command-link" id="menu-help">操作教程 <em>MANUAL ↗</em></button>
+            <button class="command-link" id="menu-display">横屏提示 <em id="menu-display-val">首次提示 ↗</em></button>
             <button class="command-link" id="menu-credit">作者声明 <em>CREDITS ↗</em></button>
           </div>
           <div class="command-note">EVERY RUN IS A NEW FRONT.<br>守住中央星核，活到下一段深空。</div>
@@ -297,9 +298,9 @@
 <canvas id="fxoverlay"></canvas>
 
 <script src="bg.js?v=70"></script>
-<script src="levels.js?v=75"></script>
-<script src="enemies.js?v=75"></script>
-<script src="game.js?v=75"></script>
+<script src="levels.js?v=77"></script>
+<script src="enemies.js?v=77"></script>
+<script src="game.js?v=77"></script>
 <script>
 setTimeout(function(){
   if (typeof G !== 'undefined') return;

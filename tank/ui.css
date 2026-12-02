@@ -337,7 +337,9 @@ body[data-menu-stage="2"] .screen--menu{
 /* ============================================================
    游戏内 HUD
    ============================================================ */
-#hud{position:absolute;inset:0;z-index:8;pointer-events:none;}
+#hud{position:absolute;inset:0;z-index:10;pointer-events:none;}
+/* 暂停按钮必须在触控层之上，否则手机端会被摇杆区吃掉点击 */
+#hud-pause{position:relative;z-index:11;}
 #hud .hud-top{
   position:absolute;top:0;left:0;right:0;display:grid;
   grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:start;
