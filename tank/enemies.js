@@ -430,12 +430,24 @@ function splitterUpdate(e, dt, g) {
   else if (Math.random() < 0.02) e.desiredDir = Math.random() * 4 | 0;
   e.updateAim(dt);
   e.step(dt);
-  // 贴脸自爆式啃咬（少量伤害），主要威胁来自死亡分裂
-  if (p && p.alive && g.collide(e, p) && (e.biteCd || 0) <= 0) {
-    e.biteCd = 1.2;
-    g.damagePlayer(1, e);
+  // 贴脸啃咬：2 点伤害、0.85s 一次（旧版只有 1 点/1.2s，威胁太低）
+  if (p && p.alive && (e.biteCd || 0) <= 0) {
+    const contact = (e.w + p.w) * 0.5 + 10;   // 加一点容差：双方移动都会被实体阻挡，贴住时会停在恰好接触处
+    if (Math.hypot(p.cx - e.cx, p.cy - e.cy) < contact) {
+      e.biteCd = 0.85;
+      g.damagePlayer(2, e);
+      g.hitFx(p.cx, p.cy, '#9be56f');
+      for (let i = 0; i < 6; i++) {
+        const a = Math.random() * TAU;
+        g.particles.push({ x: p.cx, y: p.cy, vx: Math.cos(a) * rand(1, 2.4), vy: Math.sin(a) * rand(1, 2.4), life: 0.3, max: 0.3, color: '#b6ff8a', size: rand(1.5, 3), type: 'spark' });
+      }
+    }
   }
   if (e.biteCd > 0) e.biteCd -= dt;
+  // 移动时掉落孢子微尘，视觉上更"活"
+  if (Math.random() < dt * 10) {
+    g.particles.push({ x: e.cx + rand(-e.w * 0.3, e.w * 0.3), y: e.cy + rand(-e.h * 0.3, e.h * 0.3), vx: rand(-0.5, 0.5), vy: rand(-0.5, 0.5), life: 0.6, max: 0.6, color: 'rgba(180,255,140,.6)', size: rand(2, 4), type: 'spark' });
+  }
 }
 
 /* ---------------- 基础兵种：虚空光环使 ---------------- */
@@ -539,10 +551,20 @@ function siegerUpdate(e, dt, g) {
     e.die();
     return;
   }
-  if (!core && p && p.alive && g.collide(e, p)) {
-    g.damagePlayer(3, e);
-    g.shovePlayer(p, p.cx - e.cx, p.cy - e.cy, TILE * 3.2, 0.3, '星核屠夫');
-    e.die();
+  // 没有星核的关卡（4/5/6）：贴上玩家即自爆撞击。
+  // 注意用"中心距离"判定而不是 collide(AABB)：双方移动都会被实体阻挡，
+  // AABB 永远差一点点，导致旧版贴脸也不攻击。
+  if (!core && p && p.alive) {
+    const contact = (e.w + p.w) * 0.5 + 10;   // 加一点容差：双方移动都会被实体阻挡，贴住时会停在恰好接触处
+    if (Math.hypot(p.cx - e.cx, p.cy - e.cy) < contact) {
+      g.damagePlayer(3, e);
+      g.shovePlayer(p, p.cx - e.cx, p.cy - e.cy, TILE * 3.6, 0.3, '星核屠夫');
+      g.explodeFx(e.cx, e.cy, TILE * 1.4, '#ff6b6b');
+      g.shake = Math.max(g.shake, 12);
+      g.banner('星核屠夫撞上玩家并自毁！', 'small danger');
+      e.die();
+      return;
+    }
   }
 }
 

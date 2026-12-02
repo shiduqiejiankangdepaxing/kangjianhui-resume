@@ -818,12 +818,12 @@ const G = {
     this.paused = false;
     this.hidePauseOverlay();   // 进入关卡时清除残留的暂停遮罩
     this.endless = { score: 0, wave: 0, elapsed: 0 };
-    // 脉冲释放（K）：充能机制，开局默认无释放次数
-    this.pulse = { charge: 0, chargeT: 0, combo: 0, lastT: 0 };
+    // 脉冲释放（K）：充能机制，开局默认无释放次数；chargeT 设为满间隔，避免开局瞬间白送一次充能
+    this.pulse = { charge: 0, chargeT: 5, combo: 0, lastT: 0 };
     // 纳米重构（5）：充能机制，开局满2层充能（可叠加2次），每10s恢复1层
     this.nano = { charge: 2, t: 10 };
-    // 冲刺肘击（J）：充能机制，像脉冲释放一样叠加，每5s累计1次，最多4次
-    this.dash = { charge: 0, t: 0 };
+    // 冲刺肘击（J）：充能机制，像脉冲释放一样叠加，每1s累计1次，最多4次；t 设为满间隔，开局不白送
+    this.dash = { charge: 0, t: 1 };
     // 星域驰援（友军）：逐关触发状态
     this.reinforceCount = 0;   // 第4关已触发次数（2/3/4名）
     this.rfTimer = 0;          // 第5/6关补员冷却间隔
@@ -874,6 +874,9 @@ const G = {
     this.state = 'playing';
     this.show('hud');
     this.running = true;
+    // 双保险：无论从"重新挑战"还是"下一关"进来，技能冷却一律从 0 开始
+    this.cd = {};
+    for (const id of SKILL_BAR_ORDER) if (id !== 'pulse') this.cd[id] = 0;
     this.setupSkillbar();
     this.setupKeyhint();
     // 开始第一波
@@ -1193,8 +1196,16 @@ const G = {
       return;
     }
     this.killedInWave++;
-    // 分裂孢子：死亡后分裂出 2 个碎岩步兵（召唤体不计入关卡进度）
+    // 分裂孢子：死亡后炸开孢子云（范围 1 点伤害）+ 分裂出 2 个碎岩步兵（召唤体不计入关卡进度）
     if (e.type === 'splitter') {
+      this.hitFx(e.cx, e.cy, '#9be56f');
+      this.ringFx(e.cx, e.cy, TILE * 1.5, '#9be56f');
+      const pp = this.player;
+      if (pp && pp.alive && !pp.dash.active && dist(e.cx, e.cy, pp.cx, pp.cy) < TILE * 1.5) this.damagePlayer(1, e);
+      for (let i = 0; i < 10; i++) {
+        const a = rand(0, TAU), sp = rand(1.5, 4);
+        this.particles.push({ x: e.cx, y: e.cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.3, 0.6), max: 0.6, color: '#b6ff8a', size: rand(1.5, 3), type: 'spark' });
+      }
       for (let i = 0; i < 2; i++) {
         const a = Math.random() * TAU;
         const n = new Enemy('grunt', this);
@@ -1764,6 +1775,7 @@ const G = {
       pierce: true, color: '#9be7ff', speed: 17 + power * 7, r: 8 + power * 6, arm: 0
     });
     b.chargeShot = true;
+    b.chargePower = power;      // 记下蓄力程度，用于命中边界/墙体时的爆炸强度
     b.trail = [];
     this.bullets.push(b);
     // 后坐力 + 枪口闪光 + 屏幕震动
@@ -3263,6 +3275,12 @@ const G = {
       if (b.trail.length > 10) b.trail.shift();
       for (const t of b.trail) t.life--;
 
+      // 蓄力炮：飞出发射点后撞墙/撞地图边界 → 按蓄力程度爆炸（贯穿敌人但会被掩体拦下）
+      if (b.chargeShot && b.dist > TILE * 0.6) {
+        const c = Math.floor(b.x / TILE), r = Math.floor(b.y / TILE);
+        const out = b.x < TILE * 0.25 || b.y < TILE * 0.25 || b.x > this.map.cols * TILE - TILE * 0.25 || b.y > this.map.rows * TILE - TILE * 0.25;
+        if (out || this.map.solid(c, r)) { this.chargeExplode(b); continue; }
+      }
       // 墙壁碰撞
       if (!b.pierce && !b.gblow) {
         const c = Math.floor(b.x / TILE), r = Math.floor(b.y / TILE);
@@ -3463,6 +3481,45 @@ const G = {
       if (p && p.alive && dist(h.x, h.y, p.cx, p.cy) < h.r) {
         p.slow = Math.max(p.slow || 0, 0.5);
         if (h.hitT <= 0) { h.hitT = 0.9; this.damagePlayer(1, { type: 'hazard', cx: h.x, cy: h.y }); }
+      }
+    }
+  },
+
+  // 蓄力炮命中边界/掩体：按蓄力时间分程度爆炸（0~1）
+  chargeExplode(b) {
+    const power = clamp(b.chargePower || 0, 0, 1);
+    const R = TILE * (1.8 + 3.4 * power);        // 半径 1.8~5.2 格
+    const dmg = 2 + Math.round(power * 6);        // 2~8 点范围伤害
+    b.alive = false;
+    AudioMgr.sfx(power > 0.7 ? 'boom2' : 'boom');
+    this.shake = Math.max(this.shake, 6 + power * 14);
+    this.flashFx = Math.max(this.flashFx || 0, 20 + power * 60);
+    // 多层冲击环 + 星火
+    this.ringFx(b.x, b.y, R, power > 0.7 ? '#ffffff' : '#9be7ff');
+    this.ringFx(b.x, b.y, R * 0.62, '#7fe0ff');
+    for (let i = 0; i < 18 + Math.round(power * 26); i++) {
+      const a = rand(0, TAU), sp = rand(2, 5 + power * 9);
+      this.particles.push({
+        x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: rand(0.3, 0.7), max: 0.7,
+        color: i % 4 === 0 ? '#ffffff' : (power > 0.7 ? '#cfefff' : '#7fe0ff'),
+        size: rand(1.6, 3.6), type: 'spark'
+      });
+    }
+    // 范围伤害
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.cx - b.x, e.cy - b.y) < R + e.w * 0.4) e.hit(dmg);
+    }
+    // 破坏掩体：陨石必碎；钢铁墙在蓄力 ≥60% 时也能炸开
+    const c0 = Math.floor((b.x - R) / TILE), c1 = Math.floor((b.x + R) / TILE);
+    const r0 = Math.floor((b.y - R) / TILE), r1 = Math.floor((b.y + R) / TILE);
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (Math.hypot((c + 0.5) * TILE - b.x, (r + 0.5) * TILE - b.y) > R) continue;
+        const t = this.map.at(c, r);
+        if (t === 1) this.map.destroyTile(c, r, true);
+        else if (t === 2 && power >= 0.6) this.map.destroyTile(c, r, true);
       }
     }
   },

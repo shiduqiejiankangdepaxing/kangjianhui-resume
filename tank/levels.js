@@ -36,7 +36,7 @@ const ENEMY_TYPES = {
   lancer:    { name: '折跃穿刺者',   hp: 4,  speed: 0.7, size: 1.1, color: '#3fe3c8', kind: 'base', desc: '停驻架设2秒蓄力，发射高速穿甲弹（2点伤害、可穿透任何障碍）。蓄力期间炮口发亮，是它最脆弱也最危险的时刻。' },
   weaver:    { name: '裂网织网者',   hp: 3,  speed: 0.75, size: 1.05, color: '#b06bff', kind: 'base', desc: '抛射裂隙丝网，落点铺开一片黏着区：踩进去会持续减速并受到1点伤害，4秒后自行消散。' },
   beacon:    { name: '裂隙信标',     hp: 4,  speed: 0,   size: 1.25, color: '#7a5cff', kind: 'base', desc: '不动的召唤装置，每8秒从裂隙里拉出2个碎岩步兵。自身不攻击，但放着不管会不断增兵，必须优先打掉。' },
-  splitter:  { name: '分裂孢子',     hp: 4,  speed: 0.5, size: 1.2,  color: '#9be56f', kind: 'base', desc: '缓慢蠕动的孢子囊，被击毁后会分裂成 2 个碎岩步兵。打之前先想好清场顺序。' },
+  splitter:  { name: '分裂孢子',     hp: 5,  speed: 0.72, size: 1.2,  color: '#9be56f', kind: 'base', desc: '贴脸啃咬 2 点伤害的孢子囊，被击毁时炸开孢子云（1 点范围伤害）并分裂出 2 个碎岩步兵。血更厚、跑更快，放着不管会滚雪球。' },
   halo:      { name: '虚空光环使',   hp: 3,  speed: 0.8, size: 1.1,  color: '#ffd166', kind: 'base', desc: '悬浮在敌群中，为 3 格内的友军提供 1 点伤害减免（自身不享受）。不先点掉它，其他敌人会异常耐揍。' },
   ripper:    { name: '回旋刃者',     hp: 2,  speed: 0.9, size: 1.05, color: '#66d9ff', kind: 'base', desc: '发射会折返的回旋刃：去程命中造成伤害，没打中会在末端折回来再扫一次。走位别只躲一个方向。' },
   sieger:    { name: '星核屠夫',     hp: 8,  speed: 0.55, size: 1.25, color: '#ff6b6b', kind: 'base', desc: '完全无视玩家，直扑星核的主攻单位。入场有低沉重装推进声，靠近目标 3 格会提速冲刺、钻头火花四溅；撞上星核造成 4 点核心伤害后自毁，必须拦在星核之前。' },
