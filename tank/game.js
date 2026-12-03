@@ -1788,16 +1788,7 @@ const G = {
     this.shake = Math.max(this.shake, 4 + power * 8);
     this.muzzleFx(p.cx + Math.cos(p.aim) * TILE * 0.7, p.cy + Math.sin(p.aim) * TILE * 0.7);
     this.ringFx(p.cx, p.cy, TILE * (0.8 + power), '#9be7ff');
-    this.flashFx = Math.max(this.flashFx, 12 + power * 26);
     AudioMgr.sfx('laser');
-    // 满蓄力额外沿路径炸开沿线障碍（体现“炮”的威力）
-    if (power >= 0.99) {
-      for (let d = 1; d <= 6; d++) {
-        const c = Math.floor((p.cx + Math.cos(p.aim) * TILE * d) / TILE);
-        const r = Math.floor((p.cy + Math.sin(p.aim) * TILE * d) / TILE);
-        if (this.map.at(c, r) === 1) this.map.destroyTile(c, r, true);
-      }
-    }
   },
 
   // ---------- 技能 ----------
@@ -2825,7 +2816,7 @@ const G = {
     }
     if (this.shake > 0) this.shake *= 0.9;
     if (this.hurtT > 0) this.hurtT = Math.max(0, this.hurtT - dt);
-    if (this.flashFx > 0) this.flashFx = Math.max(0, this.flashFx - dt * 900);
+    if (this.flashFx > 0) this.flashFx = Math.max(0, this.flashFx - dt * 320);
     this.updateHazards(dt);
     this.updateCamera();
     this.updatePlayer(dt);
@@ -3281,11 +3272,15 @@ const G = {
       if (b.trail.length > 10) b.trail.shift();
       for (const t of b.trail) t.life--;
 
-      // 蓄力炮：飞出发射点后撞墙/撞地图边界 → 按蓄力程度爆炸（贯穿敌人但会被掩体拦下）
+      // 蓄力炮：无视一切障碍物，只在冲出关卡边界或命中 Boss 时爆炸
       if (b.chargeShot && b.dist > TILE * 0.6) {
-        const c = Math.floor(b.x / TILE), r = Math.floor(b.y / TILE);
-        const out = b.x < TILE * 0.25 || b.y < TILE * 0.25 || b.x > this.map.cols * TILE - TILE * 0.25 || b.y > this.map.rows * TILE - TILE * 0.25;
-        if (out || this.map.solid(c, r)) { this.chargeExplode(b); continue; }
+        const out = b.x < TILE * 0.2 || b.y < TILE * 0.2 || b.x > this.map.cols * TILE - TILE * 0.2 || b.y > this.map.rows * TILE - TILE * 0.2;
+        if (out) {
+          // 把爆炸点夹回边界内侧，避免特效跑出画面
+          b.x = clamp(b.x, TILE * 0.3, this.map.cols * TILE - TILE * 0.3);
+          b.y = clamp(b.y, TILE * 0.3, this.map.rows * TILE - TILE * 0.3);
+          this.chargeExplode(b); continue;
+        }
       }
       // 墙壁碰撞
       if (!b.pierce && !b.gblow) {
@@ -3326,6 +3321,11 @@ const G = {
             }
             e.hit(b.dmg);
             this.hitFx(b.x, b.y, '#7ff');
+            // 蓄力炮命中 Boss：就地引爆（Boss 已吃过这一发，不再重复结算）
+            if (b.chargeShot && e.def && e.def.boss) {
+              this.chargeExplode(b, e);
+              break;
+            }
             if (b.pierce) (b._hit = b._hit || new Set()).add(e);
             if (b.blast) { this.explodeFx(b.x, b.y, TILE * 1.5, '#ffcf6a'); this.blastArea(b.x, b.y); }
             if (!b.pierce && !b.blast) b.alive = false;
@@ -3492,14 +3492,15 @@ const G = {
   },
 
   // 蓄力炮命中边界/掩体：按蓄力时间分程度爆炸（0~1）
-  chargeExplode(b) {
+  chargeExplode(b, skipEntity) {
     const power = clamp(b.chargePower || 0, 0, 1);
     const R = TILE * (1.8 + 3.4 * power);        // 半径 1.8~5.2 格
     const dmg = 2 + Math.round(power * 6);        // 2~8 点范围伤害
     b.alive = false;
     AudioMgr.sfx(power > 0.7 ? 'boom2' : 'boom');
     this.shake = Math.max(this.shake, 6 + power * 14);
-    this.flashFx = Math.max(this.flashFx || 0, 20 + power * 60);
+    // 只在爆炸这一下闪白屏（发射时不再闪）
+    this.flashFx = Math.max(this.flashFx || 0, 80 + power * 70);
     // 多层冲击环 + 星火
     this.ringFx(b.x, b.y, R, power > 0.7 ? '#ffffff' : '#9be7ff');
     this.ringFx(b.x, b.y, R * 0.62, '#7fe0ff');
@@ -3514,7 +3515,7 @@ const G = {
     }
     // 范围伤害
     for (const e of this.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e === skipEntity) continue;
       if (Math.hypot(e.cx - b.x, e.cy - b.y) < R + e.w * 0.4) e.hit(dmg);
     }
     // 破坏掩体：陨石必碎；钢铁墙在蓄力 ≥60% 时也能炸开
@@ -3609,6 +3610,12 @@ const G = {
       }
       // 过渡阶段：全图持续暗紫裂隙雾霭 + 屏幕边缘周期性扭曲晃动
       if (this.transitionActive) this.drawTransitionFx(ctx);
+      // 蓄力炮爆炸闪白：屏幕空间绘制（旧版画在世界坐标里，会被相机偏移带偏，看起来像"部分白块"）
+      if (this.flashFx > 0.01) {
+        const a = Math.min(0.62, (this.flashFx / 130) * 0.62);
+        ctx.fillStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
+        ctx.fillRect(0, 0, this.W, this.H);
+      }
     }
   },
 
@@ -3888,11 +3895,6 @@ const G = {
     this.drawHazards(ctx);
     this.drawTitanFields(ctx);
     this.drawChargeRing(ctx);
-    // 爆炸闪光：随时间淡出的全屏白/红爆闪（衰减在 update 中按 dt 处理，绘制阶段只读，避免 drawWorld 内引用未定义的 dt 抛错卡死主循环）
-    if (this.flashFx > 0.01) {
-      ctx.fillStyle = 'rgba(255,240,220,' + Math.min(0.85, this.flashFx * 0.1).toFixed(3) + ')';
-      ctx.fillRect(0, 0, this.W, this.H);
-    }
     ctx.restore();
   },
 
@@ -4206,10 +4208,11 @@ const G = {
         ctx.beginPath(); ctx.arc(m.x, fy, 7, 0, TAU); ctx.fill();
       }
     }
-    // 引力场：紫色六边形晶格 + 向内收束的箭头（不再是圆环）
+    // 引力场：紫色六边形晶格 + 向内收束的箭头（整体平移到施法点，修正旧版晶格画在地图左上角的问题）
     if (this.gravityField) {
       const g = this.gravityField;
       ctx.save();
+      ctx.translate(g.x, g.y);
       ctx.globalAlpha = 0.10 + 0.05 * Math.sin(t * 6);
       ctx.fillStyle = '#c74bff';
       this._poly(ctx, g.r, 6, t * 0.3);
@@ -4226,8 +4229,8 @@ const G = {
       for (let i = 0; i < 6; i++) {
         const a = i / 6 * TAU - t * 0.4;
         const r1 = g.r * 0.62, r2 = g.r * 0.42;
-        const x1 = Math.cos(a) * r1 + g.x, y1 = Math.sin(a) * r1 + g.y;
-        const x2 = Math.cos(a) * r2 + g.x, y2 = Math.sin(a) * r2 + g.y;
+        const x1 = Math.cos(a) * r1, y1 = Math.sin(a) * r1;
+        const x2 = Math.cos(a) * r2, y2 = Math.sin(a) * r2;
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         const ang = Math.atan2(y2 - y1, x2 - x1);
         ctx.beginPath();
