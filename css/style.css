@@ -258,16 +258,6 @@ html[data-theme="light"] .btn--primary{color: #fffdf7}
 .intro-rule{width: min(260px, 46vw); height: 1px; margin-bottom: clamp(22px, 4vw, 34px); position: relative; background: rgba(255, 255, 255, .12); overflow: hidden}
 .intro-rule i{position: absolute; inset: 0; background: linear-gradient(90deg, var(--orange), var(--green)); transform: scaleX(0); transform-origin: left center; animation: introRule 1.1s var(--ease-out) .12s forwards}
 @keyframes introRule{to{transform: scaleX(1)}}
-.intro-name{
-  display: flex; align-items: baseline; gap: .04em;
-  font-size: clamp(64px, 11vw, 148px); font-weight: 900; line-height: 1;
-  letter-spacing: .01em; color: #f2f0ea;
-}
-.intro-name span{display: inline-block; opacity: 0; transform: translateY(.32em); animation: introChar .9s var(--ease-out) forwards}
-.intro-name span:nth-child(1){animation-delay: .18s}
-.intro-name span:nth-child(2){animation-delay: .3s}
-.intro-name span:nth-child(3){animation-delay: .42s}
-@keyframes introChar{to{opacity: 1; transform: none}}
 .intro-mark{
   position: relative; width: clamp(208px, 24vw, 310px); aspect-ratio: 1 / 1;
   display: grid; place-items: center; margin: clamp(4px, 1vw, 10px) auto clamp(2px, .8vw, 8px);
@@ -1263,7 +1253,7 @@ html.no-reveal .reveal{opacity: 1 !important; transform: none !important}
   .contact-actions .btn{width: 100%}
   .qr-row{flex-wrap: wrap}
   .contact-big{font-size: 38px}
-  .intro-name{font-size: 62px}
+  .intro-mark{width: 190px; margin-top: 6px}
   .im-tag{font-size: 7px}
   .intro-progress{bottom: 74px}
   .intro-meta{font-size: 8px; letter-spacing: .16em}
