@@ -17,7 +17,7 @@
   document.documentElement.dataset.theme = "dark";
   document.documentElement.classList.add("js");
 </script>
-<link rel="stylesheet" href="css/style.css?v=63">
+<link rel="stylesheet" href="css/style.css?v=64">
 <noscript><style>.intro{display:none!important}body.intro-open{overflow:auto!important}.reveal{opacity:1!important;transform:none!important}</style></noscript>
 </head>
 <body class="intro-open">
@@ -31,14 +31,7 @@
     </div>
     <div class="intro-center" aria-hidden="true">
       <div class="intro-rule"><i></i></div>
-      <div class="intro-mark" id="introMark">
-        <canvas class="intro-mark-gl" id="introMarkGL" aria-hidden="true"></canvas>
-        <span class="im-frame" aria-hidden="true"></span>
-        <span class="im-cross im-cross--h" aria-hidden="true"></span>
-        <span class="im-cross im-cross--v" aria-hidden="true"></span>
-        <span class="im-tag im-tag--tl">INIT / 2026</span>
-        <span class="im-tag im-tag--br"><b id="introLoad">000</b>%</span>
-      </div>
+      <div class="intro-name"><span>康</span><span>健</span><span>慧</span></div>
       <p class="intro-line">把每一步走稳。</p>
       <p class="intro-sub">中国矿业大学 · 能源科学与工程 · 2026级</p>
     </div>
@@ -457,7 +450,7 @@
         <div class="sec-head reveal">
           <div class="sec-meta"><span class="sec-no">04</span><span class="sec-label">PROJECTS</span></div>
           <h2 class="sec-title">项目<span class="t-mark">.</span></h2>
-          <p class="sec-sub">两个网站、一个游戏、一个竞赛信息工具，外加一个持续更新的代码库。能点开的都放了直达链接。</p>
+          <p class="sec-sub">六个自己做的东西：两个网站、一个游戏、一个竞赛信息工具、两个能源测算页面，外加一个持续更新的代码库。能点开的都放了直达链接。</p>
         </div>
 
         <div class="project-grid">
@@ -537,6 +530,44 @@
             </div>
           </article>
 
+          <article class="project-card reveal">
+            <a class="project-media" href="https://shiduqiejiankangdepaxing.github.io/zhichuang-qiyuan/source-storage.html" target="_blank" rel="noopener noreferrer" aria-label="打开源储协同沙盘">
+              <img src="project/source-storage.jpg" alt="源储协同沙盘首屏：风光储氢怎么配才不弃电" loading="lazy">
+              <span class="project-zoom">在线访问 ↗</span>
+            </a>
+            <div class="project-body">
+              <div class="project-top">
+                <span class="project-badge project-badge--blue">智创启元 · 专业赛道</span>
+                <span class="project-idx">05</span>
+              </div>
+              <h3>源储协同沙盘 <span>MULTI-ENERGY SANDBOX</span></h3>
+              <p>风光储氢怎么配才不弃电。24 段逐时平衡，短时电化学与深地长时两级储能，在储能容量的二维网格上反推最优配比；页面自带守恒校验，残差实时可见。</p>
+              <div class="project-actions">
+                <a class="project-link" href="https://shiduqiejiankangdepaxing.github.io/zhichuang-qiyuan/source-storage.html" target="_blank" rel="noopener noreferrer">在线访问 ↗</a>
+                <a class="project-link project-link--ghost" href="https://github.com/shiduqiejiankangdepaxing/zhichuang-qiyuan" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="project-card reveal">
+            <a class="project-media" href="https://shiduqiejiankangdepaxing.github.io/zhichuang-qiyuan/demand-response.html" target="_blank" rel="noopener noreferrer" aria-label="打开宿舍楼虚拟电厂测算">
+              <img src="project/demand-response.jpg" alt="宿舍楼虚拟电厂：一栋楼能顶多少峰" loading="lazy">
+              <span class="project-zoom">在线访问 ↗</span>
+            </a>
+            <div class="project-body">
+              <div class="project-top">
+                <span class="project-badge">智创启元 · 生活赛道</span>
+                <span class="project-idx">06</span>
+              </div>
+              <h3>宿舍楼虚拟电厂 <span>DEMAND RESPONSE</span></h3>
+              <p>把宿舍楼里“晚开一会儿”的空调拢成一座虚拟电厂。30 栋 × 120 台 × 1.2 kW × 35% 可调 = 1.51 MW 削峰能力，也把“靠电池拿到同样能力要花 151 万”这笔账算清楚。</p>
+              <div class="project-actions">
+                <a class="project-link" href="https://shiduqiejiankangdepaxing.github.io/zhichuang-qiyuan/demand-response.html" target="_blank" rel="noopener noreferrer">在线访问 ↗</a>
+                <a class="project-link project-link--ghost" href="https://github.com/shiduqiejiankangdepaxing/zhichuang-qiyuan" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
+              </div>
+            </div>
+          </article>
+
           <article class="project-card project-card--github reveal">
             <div class="project-gh">
               <span class="project-gh-mark">GH</span>
@@ -545,7 +576,7 @@
             <div class="project-body">
               <div class="project-top">
                 <span class="project-badge project-badge--blue">持续更新</span>
-                <span class="project-idx">05</span>
+                <span class="project-idx">07</span>
               </div>
               <h3>GitHub · 我的代码库</h3>
               <p>课程作业、网站项目与实验代码。GitHub：@shiduqiejiankangdepaxing。能量纪元与深时档案的完整源码也在这里。</p>
