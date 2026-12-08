@@ -394,10 +394,14 @@ html[data-theme="light"] .p-star{color: var(--orange); opacity: .42}
 }
 .wm-cell:last-child{border-right: 0}
 .wm-zh{
-  font-size: clamp(86px, 15.4vw, 212px); font-weight: 900; line-height: .86;
-  letter-spacing: -.04em; color: var(--text);
+  font-family: "KaiTi", "STKaiti", "KaiTi_GB2312", "Noto Serif SC", serif;
+  font-size: clamp(86px, 15.4vw, 212px); font-weight: 700; line-height: .9;
+  letter-spacing: .02em; color: var(--text);
   text-shadow: 6px 6px 0 var(--hard);
+  transition: color .28s ease, text-shadow .28s ease;
 }
+/* 鼠标悬停单字变红 */
+.wm-cell:hover .wm-zh{color: #ff3b30; text-shadow: 6px 6px 0 rgba(255, 59, 48, .28)}
 /* 主标题按 康 → 健 → 慧 顺序浮现；关闭 JS 或脚本异常时保持可见 */
 html.js .wordmark .wm-zh{opacity: 0}
 .wordmark.name-seq .wm-zh{
