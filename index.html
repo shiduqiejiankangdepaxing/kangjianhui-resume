@@ -17,7 +17,7 @@
   document.documentElement.dataset.theme = "dark";
   document.documentElement.classList.add("js");
 </script>
-<link rel="stylesheet" href="css/style.css?v=64">
+<link rel="stylesheet" href="css/style.css?v=65">
 <noscript><style>.intro{display:none!important}body.intro-open{overflow:auto!important}.reveal{opacity:1!important;transform:none!important}</style></noscript>
 </head>
 <body class="intro-open">
@@ -31,7 +31,14 @@
     </div>
     <div class="intro-center" aria-hidden="true">
       <div class="intro-rule"><i></i></div>
-      <div class="intro-name"><span>康</span><span>健</span><span>慧</span></div>
+      <div class="intro-mark" id="introMark">
+        <canvas class="intro-mark-gl" id="introMarkGL" aria-hidden="true"></canvas>
+        <span class="im-frame" aria-hidden="true"></span>
+        <span class="im-cross im-cross--h" aria-hidden="true"></span>
+        <span class="im-cross im-cross--v" aria-hidden="true"></span>
+        <span class="im-tag im-tag--tl">INIT / 2026</span>
+        <span class="im-tag im-tag--br"><b id="introLoad">000</b>%</span>
+      </div>
       <p class="intro-line">把每一步走稳。</p>
       <p class="intro-sub">中国矿业大学 · 能源科学与工程 · 2026级</p>
     </div>
